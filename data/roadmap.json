@@ -99,7 +99,7 @@
     "id": "orca-plugin-postprocess-hook",
     "title": "Add OrcaSlicer SlicingPipelineCapabilityBase layer-4 marker/pause hook",
     "tier": 2,
-    "status": "open",
+    "status": "done",
     "area": "orca_plugin",
     "acceptance": [
       "Implement an opt-in G-code post-process hook targeting `psGCodePostProcess` that inserts a configurable comment or pause at the end of layer 4.",

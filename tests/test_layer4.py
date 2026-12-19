@@ -1,20 +1,34 @@
 from __future__ import annotations
 
 import io
+import importlib.util
 import json
 import struct
+import sys
 import tempfile
+import types
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 from layer4.analyzer import analyze_stl, analyze_triangles, Triangle
 from layer4.calibration import append_measurement
 from layer4.cli import main
 from layer4.orca_plugin import build_process_override_profile
+from layer4.orca_plugin.layer4_checkpoint import layer4_checkpoint_gcode
 from layer4.rules import evaluate_rules
 from layer4.validator import validate_repo_data
 from layer4.vision import build_inspection_prompt
+
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+PLUGIN_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "layer4"
+    / "orca_plugin"
+    / "layer4_checkpoint.py"
+)
 
 
 def _make_box_triangles(dx: float, dy: float, dz: float, z0: float = 0.0) -> list[Triangle]:
@@ -230,6 +244,189 @@ class OrcaPresetExportTests(unittest.TestCase):
             build_process_override_profile({}, preset_name="  ")
         with self.assertRaises(ValueError):
             build_process_override_profile({}, preset_name="layer4", base_preset=" ")
+
+
+class Layer4CheckpointPluginTests(unittest.TestCase):
+    @staticmethod
+    def _fixture_text() -> str:
+        return (FIXTURES_DIR / "sample_5_layers.gcode").read_text(encoding="utf-8")
+
+    @staticmethod
+    def _fake_orca_module() -> tuple[types.ModuleType, list[type], types.SimpleNamespace]:
+        fake_orca = types.ModuleType("orca")
+        registered: list[type] = []
+
+        class ExecutionResult:
+            def __init__(self, kind: str, message: str = "", status: str | None = None) -> None:
+                self.kind = kind
+                self.message = message
+                self.status = status
+
+            @staticmethod
+            def success(message: str = "", data: str = "") -> "ExecutionResult":
+                return ExecutionResult("success", message)
+
+            @staticmethod
+            def skipped(message: str = "") -> "ExecutionResult":
+                return ExecutionResult("skipped", message)
+
+            @staticmethod
+            def failure(status: str, message: str, data: str = "") -> "ExecutionResult":
+                return ExecutionResult("failure", message, status)
+
+        class PluginResult:
+            RecoverableError = "recoverable"
+
+        class Step:
+            psGCodePostProcess = "psGCodePostProcess"
+            posSlice = "posSlice"
+
+        class SlicingPipelineCapabilityBase:
+            pass
+
+        class Base:
+            pass
+
+        fake_orca.slicing = types.SimpleNamespace(
+            Step=Step,
+            SlicingPipelineCapabilityBase=SlicingPipelineCapabilityBase,
+        )
+        fake_orca.ExecutionResult = ExecutionResult
+        fake_orca.PluginResult = PluginResult
+        fake_orca.base = Base
+        fake_orca.plugin = lambda cls: cls
+        fake_orca.register_capability = lambda cls: registered.append(cls)
+        return fake_orca, registered, types.SimpleNamespace(
+            Step=Step,
+            ExecutionResult=ExecutionResult,
+        )
+
+    def _load_plugin_with_fake_orca(self) -> tuple[types.ModuleType, list[type], types.SimpleNamespace]:
+        fake_orca, registered, ns = self._fake_orca_module()
+        spec = importlib.util.spec_from_file_location(
+            "layer4_checkpoint_fake_orca_test", PLUGIN_PATH
+        )
+        self.assertIsNotNone(spec)
+        assert spec is not None
+        module = importlib.util.module_from_spec(spec)
+        with patch.dict(sys.modules, {"orca": fake_orca, spec.name: module}):
+            spec.loader.exec_module(module)  # type: ignore[union-attr]
+        return module, registered, ns
+
+    def test_comment_mode_inserts_at_end_of_layer_4(self) -> None:
+        text = self._fixture_text()
+        result = layer4_checkpoint_gcode(text, comment="inspect corners")
+
+        self.assertTrue(result.changed)
+        lines = result.text.splitlines()
+        marker_index = next(
+            index for index, line in enumerate(lines) if line.startswith("; layer4-checkpoint:")
+        )
+        self.assertEqual(lines[marker_index], "; layer4-checkpoint: inspect corners")
+        self.assertEqual(lines[marker_index - 1], "G1 X10 Y10 E0.5")
+        self.assertEqual(lines[marker_index + 1], "; CHANGE_LAYER")
+        self.assertEqual(lines[marker_index + 2], "; Z_HEIGHT: 1.0")
+        self.assertEqual(result.text.count("; layer4-checkpoint:"), 1)
+        self.assertEqual(len(lines), len(text.splitlines()) + 1)
+
+    def test_pause_mode_inserts_comment_and_pause_gcode(self) -> None:
+        result = layer4_checkpoint_gcode(
+            self._fixture_text(),
+            mode="pause",
+            comment="pause for camera",
+            pause_gcode="M400 U1\nG4 P500",
+        )
+
+        self.assertTrue(result.changed)
+        lines = result.text.splitlines()
+        marker_index = next(
+            index for index, line in enumerate(lines) if line.startswith("; layer4-checkpoint:")
+        )
+        self.assertEqual(lines[marker_index], "; layer4-checkpoint: pause for camera")
+        self.assertEqual(lines[marker_index + 1], "M400 U1")
+        self.assertEqual(lines[marker_index + 2], "G4 P500")
+        self.assertEqual(lines[marker_index + 3], "; CHANGE_LAYER")
+        self.assertEqual(lines[marker_index + 4], "; Z_HEIGHT: 1.0")
+
+    def test_custom_layer_and_crlf_line_endings_are_preserved(self) -> None:
+        text = self._fixture_text().replace("\n", "\r\n")
+        result = layer4_checkpoint_gcode(text, layer=2, comment="layer two check")
+
+        self.assertTrue(result.changed)
+        self.assertNotIn("\n", result.text.replace("\r\n", ""))
+        lines = result.text.split("\r\n")
+        marker_index = next(
+            index for index, line in enumerate(lines) if line.startswith("; layer4-checkpoint:")
+        )
+        self.assertEqual(lines[marker_index - 1], "G1 X20 Y20 E0.5")
+        self.assertEqual(lines[marker_index + 1], "; CHANGE_LAYER")
+        self.assertEqual(lines[marker_index + 2], "; Z_HEIGHT: 0.6")
+
+    def test_skips_when_already_present_or_start_marker_missing(self) -> None:
+        first = layer4_checkpoint_gcode(self._fixture_text())
+        second = layer4_checkpoint_gcode(first.text)
+        self.assertFalse(second.changed)
+        self.assertEqual(second.text, first.text)
+        self.assertIn("already present", second.message)
+
+        too_high = layer4_checkpoint_gcode(self._fixture_text(), layer=10)
+        self.assertFalse(too_high.changed)
+        self.assertEqual(too_high.text, self._fixture_text())
+        self.assertIn("skipped", too_high.message)
+
+    def test_invalid_config_values_raise_clear_errors(self) -> None:
+        with self.assertRaisesRegex(ValueError, "mode"):
+            layer4_checkpoint_gcode(self._fixture_text(), mode="bogus")
+        with self.assertRaisesRegex(ValueError, "layer"):
+            layer4_checkpoint_gcode(self._fixture_text(), layer=0)
+        with self.assertRaisesRegex(ValueError, "pause_gcode"):
+            layer4_checkpoint_gcode(self._fixture_text(), mode="pause", pause_gcode="  ")
+
+    def test_plugin_registers_and_edits_gcode_through_ps_gcode_post_process(self) -> None:
+        module, registered, ns = self._load_plugin_with_fake_orca()
+        plugin = module.Layer4CheckpointPlugin()
+        plugin.register_capabilities()
+        self.assertEqual(registered, [module.Layer4CheckpointCapability])
+
+        capability = module.Layer4CheckpointCapability()
+        with tempfile.TemporaryDirectory() as tmp:
+            gcode_path = Path(tmp) / "plate_1.gcode"
+            gcode_path.write_text(self._fixture_text(), encoding="utf-8")
+
+            early_ctx = types.SimpleNamespace(
+                step=ns.Step.posSlice, gcode_path=str(gcode_path)
+            )
+            early = capability.execute(early_ctx)
+            self.assertEqual(early.kind, "success")
+            self.assertEqual(gcode_path.read_text(encoding="utf-8"), self._fixture_text())
+
+            capability.get_config = lambda: json.dumps(
+                {
+                    "enabled": True,
+                    "mode": "pause",
+                    "comment": "photo checkpoint",
+                    "pause_gcode": "M400 U1",
+                }
+            )
+            post_ctx = types.SimpleNamespace(
+                step=ns.Step.psGCodePostProcess, gcode_path=str(gcode_path)
+            )
+            result = capability.execute(post_ctx)
+            self.assertEqual(result.kind, "success")
+            self.assertIn("pause", result.message)
+            updated = gcode_path.read_text(encoding="utf-8")
+            lines = updated.splitlines()
+            marker_index = next(
+                index for index, line in enumerate(lines) if line.startswith("; layer4-checkpoint:")
+            )
+            self.assertEqual(lines[marker_index], "; layer4-checkpoint: photo checkpoint")
+            self.assertEqual(lines[marker_index + 1], "M400 U1")
+            self.assertEqual(lines[marker_index + 2], "; CHANGE_LAYER")
+
+            capability.get_config = lambda: json.dumps({"enabled": False})
+            disabled = capability.execute(post_ctx)
+            self.assertEqual(disabled.kind, "skipped")
+            self.assertEqual(gcode_path.read_text(encoding="utf-8"), updated)
 
 
 if __name__ == "__main__":
