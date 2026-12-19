@@ -73,6 +73,6 @@ def write_process_override_profile(
 def describe_integration() -> str:
     return (
         "layer4 OrcaSlicer integration exports loadable partial process presets "
-        "for headless orca-slicer --load-settings and targets "
-        "SlicingPipelineCapabilityBase for live plugin hooks."
+        "for headless orca-slicer --load-settings and ships an opt-in Layer 4 "
+        "Checkpoint slicing-pipeline plugin for psGCodePostProcess."
     )

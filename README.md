@@ -25,6 +25,11 @@ folder before passing it to `--load-settings`. See
 [docs/orca-cli-strict-verification.md](docs/orca-cli-strict-verification.md)
 for the verified OrcaSlicer 2.5.3 CLI invocation.
 
+An opt-in OrcaSlicer slicing-pipeline plugin for a configurable Layer 4
+checkpoint comment or pause lives at
+`src/layer4/orca_plugin/layer4_checkpoint.py`; see
+[docs/layer4-checkpoint-plugin.md](docs/layer4-checkpoint-plugin.md).
+
 *(Run with `PYTHONPATH=src` if not installed as an editable package, or install with `pip install -e .`)*
 
 ## Contribute (humans & coding agents)
