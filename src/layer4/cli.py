@@ -21,14 +21,31 @@ from layer4.vision import (
 )
 
 
+def _analysis_warnings(report) -> list[str]:
+    warnings: list[str] = []
+    if "floating_island_risk" in report.flags:
+        min_height = report.floating_island_min_height_mm or 0.0
+        warnings.append(
+            f"Floating-island warning: {report.floating_island_count} horizontal downward-facing "
+            f"surface(s) ({report.floating_island_area_mm2:.1f} mm² total) sit "
+            f"{min_height:.2f} mm above the build plate and will print in mid-air without support."
+        )
+    return warnings
+
+
 def _cmd_analyze(args: argparse.Namespace) -> int:
-    report = analyze_model(args.model, thin_wall_threshold_mm=args.thin_wall_threshold)
+    report = analyze_model(
+        args.model,
+        thin_wall_threshold_mm=args.thin_wall_threshold,
+        floating_island_height_threshold_mm=args.floating_island_height_threshold,
+    )
     overrides, matched = evaluate_rules(report.flags, filament=args.filament)
 
     payload = {
         "model": str(args.model),
         "filament": args.filament.lower(),
         "analysis": report.to_dict(),
+        "warnings": _analysis_warnings(report),
         "recommended_overrides": overrides,
         "matched_rules": [
             {
@@ -145,6 +162,15 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=0.8,
         help="Thin-wall risk threshold in millimetres (default: 0.8).",
+    )
+    p_analyze.add_argument(
+        "--floating-island-height-threshold",
+        type=float,
+        default=0.4,
+        help=(
+            "Height above the build plate (in mm) at which a downward-facing "
+            "surface counts as a floating island (default: 0.4)."
+        ),
     )
     p_analyze.add_argument(
         "--export-overrides",

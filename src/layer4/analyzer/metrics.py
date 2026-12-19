@@ -21,6 +21,10 @@ class AnalysisReport:
     thin_wall_count: int
     thin_wall_min_width_mm: float | None
     thin_wall_threshold_mm: float
+    floating_island_count: int
+    floating_island_area_mm2: float
+    floating_island_min_height_mm: float | None
+    floating_island_height_threshold_mm: float
     flags: list[str]
 
     def to_dict(self) -> dict:
@@ -156,12 +160,56 @@ def detect_thin_walls(
     return len(widths), round(min(widths), 3)
 
 
+def detect_floating_islands(
+    triangles: list[Triangle],
+    *,
+    min_z_mm: float = 0.0,
+    height_threshold_mm: float = 0.4,
+    normal_z_epsilon: float = 0.05,
+    min_triangle_area_mm2: float = 0.5,
+    min_total_area_mm2: float = 1.0,
+) -> tuple[int, float, float | None]:
+    """Detect horizontal, downward-facing surfaces floating above the bed.
+
+    A candidate triangle faces mostly straight down (``normal.z`` close to
+    ``-1``) and every vertex sits at least ``height_threshold_mm`` above the
+    mesh's lowest Z. ``min_z_mm`` is the mesh minimum, which the analyzer
+    treats as the build plate. Returns ``(triangle_count, area_mm2,
+    min_height_mm)``; area is summed only when the total clears
+    ``min_total_area_mm2`` so tiny degenerate slivers do not count as islands.
+    """
+    if height_threshold_mm < 0.0:
+        raise ValueError("height_threshold_mm must be non-negative.")
+
+    count = 0
+    total_area = 0.0
+    min_height: float | None = None
+    for tri in triangles:
+        normal, area = tri.cross_and_area()
+        if area < min_triangle_area_mm2:
+            continue
+        if normal[2] > -1.0 + normal_z_epsilon:
+            continue
+        triangle_min_z = min(tri.v1[2], tri.v2[2], tri.v3[2])
+        height = triangle_min_z - min_z_mm
+        if height <= 0.0 or height < height_threshold_mm:
+            continue
+        count += 1
+        total_area += area
+        min_height = height if min_height is None else min(min_height, height)
+
+    if count == 0 or total_area < min_total_area_mm2:
+        return 0, 0.0, None
+    return count, round(total_area, 3), round(min_height or 0.0, 3)
+
+
 def analyze_triangles(
     triangles: list[Triangle],
     overhang_angle_deg: float = 45.0,
     bed_tolerance_mm: float = 0.2,
     sharp_corner_max_deg: float = 100.0,
     thin_wall_threshold_mm: float = 0.8,
+    floating_island_height_threshold_mm: float = 0.4,
 ) -> AnalysisReport:
     """Compute deterministic print-risk metrics from mesh triangles.
 
@@ -233,6 +281,13 @@ def analyze_triangles(
     )
     if thin_wall_count > 0:
         flags.append("thin_wall_risk")
+    floating_count, floating_area, floating_min_height = detect_floating_islands(
+        triangles,
+        min_z_mm=min_z,
+        height_threshold_mm=floating_island_height_threshold_mm,
+    )
+    if floating_count > 0:
+        flags.append("floating_island_risk")
 
     return AnalysisReport(
         triangle_count=len(triangles),
@@ -246,15 +301,27 @@ def analyze_triangles(
         thin_wall_count=thin_wall_count,
         thin_wall_min_width_mm=thin_wall_min_width,
         thin_wall_threshold_mm=round(thin_wall_threshold_mm, 3),
+        floating_island_count=floating_count,
+        floating_island_area_mm2=floating_area,
+        floating_island_min_height_mm=floating_min_height,
+        floating_island_height_threshold_mm=round(floating_island_height_threshold_mm, 3),
         flags=flags,
     )
 
 
-def analyze_stl(path: str | Path, *, thin_wall_threshold_mm: float = 0.8) -> AnalysisReport:
+def analyze_stl(path: str | Path, *, thin_wall_threshold_mm: float = 0.8, floating_island_height_threshold_mm: float = 0.4) -> AnalysisReport:
     """Analyze an STL file. Kept for backwards compatibility."""
-    return analyze_triangles(load_model(path), thin_wall_threshold_mm=thin_wall_threshold_mm)
+    return analyze_triangles(
+        load_model(path),
+        thin_wall_threshold_mm=thin_wall_threshold_mm,
+        floating_island_height_threshold_mm=floating_island_height_threshold_mm,
+    )
 
 
-def analyze_model(path: str | Path, *, thin_wall_threshold_mm: float = 0.8) -> AnalysisReport:
+def analyze_model(path: str | Path, *, thin_wall_threshold_mm: float = 0.8, floating_island_height_threshold_mm: float = 0.4) -> AnalysisReport:
     """Analyze an STL or 3MF model file, dispatching on the file extension."""
-    return analyze_triangles(load_model(path), thin_wall_threshold_mm=thin_wall_threshold_mm)
+    return analyze_triangles(
+        load_model(path),
+        thin_wall_threshold_mm=thin_wall_threshold_mm,
+        floating_island_height_threshold_mm=floating_island_height_threshold_mm,
+    )

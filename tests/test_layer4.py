@@ -15,7 +15,7 @@ from unittest.mock import patch
 from xml.sax.saxutils import escape
 
 from layer4.analyzer import analyze_model, analyze_stl, analyze_triangles, Triangle, load_3mf, load_model
-from layer4.analyzer.metrics import detect_thin_walls
+from layer4.analyzer.metrics import detect_floating_islands, detect_thin_walls
 from layer4.calibration import append_measurement
 from layer4.cli import main
 from layer4.orca_plugin import build_process_override_profile
@@ -110,6 +110,14 @@ def _make_box_triangles_between(
         Triangle(p000, p001, p011), Triangle(p000, p011, p010),
         Triangle(p100, p110, p111), Triangle(p100, p111, p101),
     ]
+
+
+def _make_floating_shelf_model() -> list[Triangle]:
+    """Grounded 20 mm box plus a 20x20 mm downward shelf floating at z=15."""
+    tris = _make_box_triangles(20.0, 20.0, 20.0, z0=0.0)
+    tris.append(Triangle((20.0, 0.0, 15.0), (20.0, 20.0, 15.0), (40.0, 20.0, 15.0)))
+    tris.append(Triangle((20.0, 0.0, 15.0), (40.0, 20.0, 15.0), (40.0, 0.0, 15.0)))
+    return tris
 
 
 def _write_ascii_stl(path: Path, triangles: list[Triangle]) -> None:
@@ -224,6 +232,56 @@ class AnalyzerTests(unittest.TestCase):
         report = analyze_triangles(tris)
         self.assertIn("overhang_risk", report.flags)
         self.assertGreater(report.overhang_area_mm2, 300.0)
+
+    def test_floating_island_detector_flags_midair_downward_faces(self) -> None:
+        report = analyze_triangles(_make_floating_shelf_model())
+        self.assertIn("floating_island_risk", report.flags)
+        self.assertEqual(report.floating_island_count, 2)
+        self.assertAlmostEqual(report.floating_island_area_mm2, 400.0, places=1)
+        self.assertAlmostEqual(report.floating_island_min_height_mm or 0.0, 15.0, places=3)
+        self.assertEqual(report.floating_island_height_threshold_mm, 0.4)
+
+        high_threshold = analyze_triangles(
+            _make_floating_shelf_model(), floating_island_height_threshold_mm=20.0
+        )
+        self.assertNotIn("floating_island_risk", high_threshold.flags)
+        self.assertEqual(high_threshold.floating_island_count, 0)
+        self.assertIsNone(high_threshold.floating_island_min_height_mm)
+
+    def test_grounded_box_has_no_floating_island_risk(self) -> None:
+        report = analyze_triangles(_make_box_triangles(20.0, 20.0, 20.0))
+        self.assertNotIn("floating_island_risk", report.flags)
+        self.assertEqual(report.floating_island_count, 0)
+        self.assertEqual(report.floating_island_area_mm2, 0.0)
+        self.assertIsNone(report.floating_island_min_height_mm)
+
+        zero_thresh = analyze_triangles(
+            _make_box_triangles(20.0, 20.0, 20.0), floating_island_height_threshold_mm=0.0
+        )
+        self.assertNotIn("floating_island_risk", zero_thresh.flags)
+        self.assertEqual(zero_thresh.floating_island_count, 0)
+
+    def test_floating_island_detector_edge_cases_and_cli_warning(self) -> None:
+        self.assertEqual(detect_floating_islands([]), (0, 0.0, None))
+        with self.assertRaises(ValueError):
+            detect_floating_islands([], height_threshold_mm=-1.0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            stl_path = Path(tmp) / "island.stl"
+            _write_binary_stl(stl_path, _make_floating_shelf_model())
+
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                rc = main(["analyze", str(stl_path), "--filament", "pla"])
+            self.assertEqual(rc, 0)
+            payload = json.loads(stdout.getvalue())
+            self.assertIn("floating_island_risk", payload["analysis"]["flags"])
+            self.assertEqual(payload["analysis"]["floating_island_count"], 2)
+            self.assertEqual(len(payload["warnings"]), 1)
+            warning = payload["warnings"][0]
+            self.assertIn("Floating-island warning", warning)
+            self.assertIn("mid-air", warning)
+            self.assertIn("15.00 mm", warning)
 
     def test_binary_and_ascii_stl_roundtrip(self) -> None:
         tris = _make_box_triangles(40.0, 40.0, 15.0)
