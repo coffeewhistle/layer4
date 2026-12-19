@@ -75,7 +75,7 @@
     "id": "orca-cli-strict-verification",
     "title": "Verify generated process overrides with `orca-slicer --strict`",
     "tier": 2,
-    "status": "open",
+    "status": "done",
     "area": "orca_plugin",
     "acceptance": [
       "Export a process override JSON file from `layer4 analyze`.",

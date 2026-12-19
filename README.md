@@ -18,6 +18,13 @@ python -m layer4 defects
 python -m layer4 validate
 ```
 
+To export the recommended tuning overrides as a loadable OrcaSlicer user
+process preset, add `--export-overrides layer4-petg-overrides.json` to
+`analyze`. Place that file inside your OrcaSlicer user profile's `process/`
+folder before passing it to `--load-settings`. See
+[docs/orca-cli-strict-verification.md](docs/orca-cli-strict-verification.md)
+for the verified OrcaSlicer 2.5.3 CLI invocation.
+
 *(Run with `PYTHONPATH=src` if not installed as an editable package, or install with `pip install -e .`)*
 
 ## Contribute (humans & coding agents)

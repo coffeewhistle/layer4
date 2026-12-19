@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import io
 import json
 import struct
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from layer4.analyzer import analyze_stl, analyze_triangles, Triangle
 from layer4.calibration import append_measurement
+from layer4.cli import main
+from layer4.orca_plugin import build_process_override_profile
 from layer4.rules import evaluate_rules
 from layer4.validator import validate_repo_data
 from layer4.vision import build_inspection_prompt
@@ -147,6 +151,85 @@ class RulesAndVisionTests(unittest.TestCase):
 
     def test_repo_data_is_valid(self) -> None:
         self.assertEqual(validate_repo_data(), [])
+
+
+class OrcaPresetExportTests(unittest.TestCase):
+    def test_export_overrides_writes_orca_process_preset(self) -> None:
+        tris = _make_box_triangles(60.0, 40.0, 10.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            stl = Path(tmp) / "warp_box.stl"
+            profile_path = Path(tmp) / "process" / "layer4-pla.json"
+            _write_binary_stl(stl, tris)
+
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                rc = main(
+                    [
+                        "analyze",
+                        str(stl),
+                        "--filament",
+                        "pla",
+                        "--export-overrides",
+                        str(profile_path),
+                        "--preset-name",
+                        "layer4 test overrides",
+                    ]
+                )
+
+            self.assertEqual(rc, 0)
+            payload = json.loads(stdout.getvalue())
+            self.assertEqual(
+                payload["recommended_overrides"],
+                {
+                    "brim_type": "outer_only",
+                    "brim_width": "5",
+                    "brim_object_gap": "0.1",
+                    "initial_layer_speed": "30",
+                },
+            )
+
+            profile = json.loads(profile_path.read_text(encoding="utf-8"))
+            self.assertEqual(profile["name"], "layer4 test overrides")
+            self.assertEqual(profile["print_settings_id"], "layer4 test overrides")
+            self.assertEqual(profile["from"], "User")
+            self.assertEqual(profile["inherits"], "0.20mm Standard @BBL X1C")
+            self.assertEqual(profile["version"], "2.8.0.16")
+            for key, value in payload["recommended_overrides"].items():
+                self.assertEqual(profile[key], value)
+            self.assertNotIn("overrides", profile)
+
+    def test_export_overrides_supports_custom_base_and_default_name(self) -> None:
+        tris = _make_box_triangles(60.0, 40.0, 10.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            stl = Path(tmp) / "warp_box.stl"
+            profile_path = Path(tmp) / "out.json"
+            _write_binary_stl(stl, tris)
+
+            with redirect_stdout(io.StringIO()):
+                rc = main(
+                    [
+                        "analyze",
+                        str(stl),
+                        "--filament",
+                        "ASA",
+                        "--export-overrides",
+                        str(profile_path),
+                        "--base-preset",
+                        "My Custom Process",
+                    ]
+                )
+
+            self.assertEqual(rc, 0)
+            profile = json.loads(profile_path.read_text(encoding="utf-8"))
+            self.assertEqual(profile["name"], "layer4-asa-overrides")
+            self.assertEqual(profile["inherits"], "My Custom Process")
+            self.assertEqual(profile["brim_width"], "8")
+
+    def test_process_override_profile_rejects_blank_metadata(self) -> None:
+        with self.assertRaises(ValueError):
+            build_process_override_profile({}, preset_name="  ")
+        with self.assertRaises(ValueError):
+            build_process_override_profile({}, preset_name="layer4", base_preset=" ")
 
 
 if __name__ == "__main__":
