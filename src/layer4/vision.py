@@ -106,6 +106,32 @@ def build_inspection_prompt(stage: str) -> dict:
     }
 
 
+# When multiple valid defects touch the same numeric override, keep the more
+# conservative value regardless of finding order (wider brim, slower first layer).
+_MAX_OVERRIDE_KEYS = frozenset({"brim_width"})
+_MIN_OVERRIDE_KEYS = frozenset({"initial_layer_speed", "initial_layer_infill_speed"})
+
+
+def _merge_overrides(target: dict[str, str], incoming: dict[str, str]) -> None:
+    for key, value in incoming.items():
+        if key not in target:
+            target[key] = value
+            continue
+        if key in _MAX_OVERRIDE_KEYS or key in _MIN_OVERRIDE_KEYS:
+            try:
+                cur_num = float(target[key])
+                new_num = float(value)
+            except ValueError:
+                target[key] = value
+                continue
+            if (key in _MAX_OVERRIDE_KEYS and new_num > cur_num) or (
+                key in _MIN_OVERRIDE_KEYS and new_num < cur_num
+            ):
+                target[key] = value
+        else:
+            target[key] = value
+
+
 def _overrides_for_defect(defect_id: str, filament: str) -> dict[str, str]:
     flags = _DEFECT_FLAG_MAP.get(defect_id)
     if flags:
@@ -240,7 +266,7 @@ def validate_inspection_response(
         defect_id = finding["defect_id"]
         if defect_id not in defect_ids:
             defect_ids.append(defect_id)
-        recommended_overrides.update(_overrides_for_defect(defect_id, filament))
+        _merge_overrides(recommended_overrides, _overrides_for_defect(defect_id, filament))
 
     return InspectionValidation(
         ok=not errors,

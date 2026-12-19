@@ -71,6 +71,32 @@ class VisionResponseValidatorTests(unittest.TestCase):
         self.assertEqual(pla.recommended_overrides["brim_width"], "5")
         self.assertEqual(abs_result.recommended_overrides["brim_width"], "8")
 
+    def test_conflicting_numeric_overrides_keep_conservative_values(self) -> None:
+        corner = {
+            "defect_id": "corner_lifting",
+            "severity": "high",
+            "confidence": 0.9,
+            "observation": "front corner lifting off the plate",
+        }
+        adhesion = {
+            "defect_id": "poor_first_layer_adhesion",
+            "severity": "medium",
+            "confidence": 0.8,
+            "observation": "first-layer lines barely sticking",
+        }
+        for findings in ([corner, adhesion], [adhesion, corner]):
+            payload = {
+                "stage": "layer4",
+                "verdict": "fail",
+                "findings": findings,
+                "recommended_action": "adjust_and_reprint",
+            }
+            result = validate_inspection_response(payload, stage="layer4", filament="abs")
+            self.assertTrue(result.ok)
+            self.assertEqual(result.recommended_overrides["brim_width"], "8")
+            self.assertEqual(result.recommended_overrides["initial_layer_speed"], "25")
+            self.assertEqual(result.recommended_overrides["initial_layer_infill_speed"], "45")
+
     def test_valid_final_response_maps_overhang_and_stringing(self) -> None:
         result = validate_inspection_response(_final_payload(), stage="final")
 
