@@ -15,7 +15,7 @@
     "id": "floating-island-check",
     "title": "Detect mid-air islands and unsupported bottom faces",
     "tier": 1,
-    "status": "open",
+    "status": "done",
     "area": "analyzer",
     "acceptance": [
       "Flag horizontal downward-facing surfaces positioned above the build plate (z > layer threshold).",
