@@ -22,8 +22,8 @@ from xml.etree import ElementTree
 from layer4.analyzer.stl import Triangle
 
 Vec3 = tuple[float, float, float]
-# Row-major 3x3 rotation followed by translation: (m00, m01, m02, m10, ...,
-# m22, tx, ty, tz), as used by 3MF ``transform`` attributes.
+# 3MF 4x3 affine matrix stored row-by-row as (m00, m01, m02, m10, ..., m22,
+# m30, m31, m32) and applied to row vectors: v' = [x, y, z, 1] * M.
 Transform = tuple[float, ...]
 IDENTITY_TRANSFORM: Transform = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
 
@@ -74,22 +74,22 @@ def _parse_transform(raw: str | None, *, context: str) -> Transform:
 def _apply_transform(transform: Transform, vertex: Vec3) -> Vec3:
     x, y, z = vertex
     return (
-        transform[0] * x + transform[1] * y + transform[2] * z + transform[9],
-        transform[3] * x + transform[4] * y + transform[5] * z + transform[10],
-        transform[6] * x + transform[7] * y + transform[8] * z + transform[11],
+        x * transform[0] + y * transform[3] + z * transform[6] + transform[9],
+        x * transform[1] + y * transform[4] + z * transform[7] + transform[10],
+        x * transform[2] + y * transform[5] + z * transform[8] + transform[11],
     )
 
 
 def _compose_transforms(outer: Transform, inner: Transform) -> Transform:
-    """Return ``outer`` applied after ``inner``."""
+    """Return ``outer`` applied after ``inner`` (``inner * outer`` for row vectors)."""
 
     def rotate(row: int, col: int) -> float:
-        return sum(outer[row * 3 + k] * inner[k * 3 + col] for k in range(3))
+        return sum(inner[row * 3 + k] * outer[k * 3 + col] for k in range(3))
 
     rotation = tuple(rotate(row, col) for row in range(3) for col in range(3))
     translation = tuple(
-        sum(outer[row * 3 + k] * inner[9 + k] for k in range(3)) + outer[9 + row]
-        for row in range(3)
+        sum(inner[9 + k] * outer[k * 3 + col] for k in range(3)) + outer[9 + col]
+        for col in range(3)
     )
     return rotation + translation
 
@@ -116,12 +116,6 @@ class _ThreeMFArchive:
 
     def _actual_name(self, name: str) -> str | None:
         return self._names_by_lower.get(name.lower())
-
-    def _read_part(self, part_name: str) -> bytes:
-        actual = self._actual_name(part_name)
-        if actual is None:
-            raise ValueError(f"3MF archive is missing part '{part_name}'.")
-        return self._zip.read(actual)
 
     def root_model_part(self) -> str:
         rels_name = self._actual_name("_rels/.rels")

@@ -257,6 +257,44 @@ class AnalyzerTests(unittest.TestCase):
             self.assertEqual(report.size_xyz_mm, (20.0, 10.0, 5.0))
             self.assertEqual(report.min_z_mm, 5.0)
 
+    def test_3mf_row_vector_rotation_and_composed_transform(self) -> None:
+        # Single triangle with asymmetric vertices so a transposed matrix fails.
+        root_xml = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+            "<resources>"
+            '<object id="1" type="model"><mesh>'
+            "<vertices>"
+            '<vertex x="0" y="0" z="0"/>'
+            '<vertex x="1" y="0" z="0"/>'
+            '<vertex x="0" y="2" z="0"/>'
+            "</vertices>"
+            '<triangles><triangle v1="0" v2="1" v3="2"/></triangles>'
+            "</mesh></object>"
+            '<object id="2" type="model"><components>'
+            # inner: +90 deg Z rotation (row-vector) then translate (+10, 0, 0)
+            '<component objectid="1" transform="0 1 0 -1 0 0 0 0 1 10 0 0"/>'
+            "</components></object>"
+            "</resources>"
+            "<build>"
+            # outer: +90 deg Z rotation (row-vector) then translate (0, +20, 0)
+            '<item objectid="2" transform="0 1 0 -1 0 0 0 0 1 0 20 0"/>'
+            "</build></model>"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            model_path = Path(tmp) / "rotated.3mf"
+            with zipfile.ZipFile(model_path, "w") as archive:
+                archive.writestr("3D/3dmodel.model", root_xml)
+            loaded = load_3mf(model_path)
+            self.assertEqual(len(loaded), 1)
+            tri = loaded[0]
+            # (0,0,0) -> (10,0,0) -> (0,30,0)
+            # (1,0,0) -> (10,1,0) -> (-1,30,0)
+            # (0,2,0) -> (8,0,0)  -> (0,28,0)
+            self.assertEqual(tri.v1, (0.0, 30.0, 0.0))
+            self.assertEqual(tri.v2, (-1.0, 30.0, 0.0))
+            self.assertEqual(tri.v3, (0.0, 28.0, 0.0))
+
     def test_3mf_unit_conversion_and_malformed_archives(self) -> None:
         tris = _make_box_triangles(2.0, 1.0, 1.0)
         with tempfile.TemporaryDirectory() as tmp:
