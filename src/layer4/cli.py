@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from layer4.analyzer import analyze_model
 from layer4.calibration import append_measurement
@@ -12,7 +13,12 @@ from layer4.orca_plugin import (
 )
 from layer4.rules import evaluate_rules
 from layer4.validator import validate_repo_data
-from layer4.vision import build_inspection_prompt, load_defects
+from layer4.vision import (
+    InspectionValidation,
+    build_inspection_prompt,
+    load_defects,
+    validate_inspection_response,
+)
 
 
 def _cmd_analyze(args: argparse.Namespace) -> int:
@@ -66,6 +72,48 @@ def _cmd_validate(_: argparse.Namespace) -> int:
         return 1
     print("OK: all data schemas, OrcaSlicer keys, sources, and roadmap items are valid.")
     return 0
+
+
+def _cmd_validate_inspection(args: argparse.Namespace) -> int:
+    try:
+        text = sys.stdin.read() if args.input == "-" else Path(args.input).read_text(encoding="utf-8")
+        payload = json.loads(text)
+    except OSError as error:
+        result = InspectionValidation(
+            ok=False,
+            stage=args.stage,
+            verdict=None,
+            recommended_action=None,
+            errors=[f"cannot read inspection input: {error}"],
+            warnings=[],
+            findings=[],
+            defect_ids=[],
+            recommended_overrides={},
+        )
+        print(json.dumps(result.to_dict(), indent=2))
+        return 1
+    except json.JSONDecodeError as error:
+        result = InspectionValidation(
+            ok=False,
+            stage=args.stage,
+            verdict=None,
+            recommended_action=None,
+            errors=[f"inspection input is not valid JSON: {error.msg}"],
+            warnings=[],
+            findings=[],
+            defect_ids=[],
+            recommended_overrides={},
+        )
+        print(json.dumps(result.to_dict(), indent=2))
+        return 1
+
+    result = validate_inspection_response(
+        payload,
+        stage=args.stage,
+        filament=args.filament,
+    )
+    print(json.dumps(result.to_dict(), indent=2))
+    return 0 if result.ok else 1
 
 
 def _cmd_log_measurement(args: argparse.Namespace) -> int:
@@ -133,6 +181,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_log.add_argument("--printer", default="bambu-p1s")
     p_log.add_argument("--notes", default="")
     p_log.set_defaults(func=_cmd_log_measurement)
+
+    p_validate_inspection = sub.add_parser(
+        "validate-inspection",
+        help="Validate a vision inspection JSON response and map defects to OrcaSlicer overrides.",
+    )
+    p_validate_inspection.add_argument(
+        "input",
+        nargs="?",
+        default="-",
+        help="Path to inspection JSON file, or '-' to read stdin (default: stdin).",
+    )
+    p_validate_inspection.add_argument(
+        "--stage",
+        choices=["layer4", "final"],
+        help="Expected inspection stage; defaults to the stage in the payload.",
+    )
+    p_validate_inspection.add_argument("--filament", default="pla", help="Filament type (e.g. pla, abs).")
+    p_validate_inspection.set_defaults(func=_cmd_validate_inspection)
 
     return parser
 

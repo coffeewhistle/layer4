@@ -51,7 +51,7 @@
     "id": "vision-response-validator",
     "title": "Validate Layer 4 and final vision inspection JSON outputs",
     "tier": 1,
-    "status": "open",
+    "status": "done",
     "area": "vision",
     "acceptance": [
       "Verify detected defect IDs exist in `data/defects.json` and severity is valid.",
