@@ -3,10 +3,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from pathlib import Path
 
 from layer4.analyzer import analyze_stl
 from layer4.calibration import append_measurement
+from layer4.orca_plugin import (
+    DEFAULT_BASE_PROCESS_PRESET,
+    write_process_override_profile,
+)
 from layer4.rules import evaluate_rules
 from layer4.validator import validate_repo_data
 from layer4.vision import build_inspection_prompt, load_defects
@@ -33,9 +36,12 @@ def _cmd_analyze(args: argparse.Namespace) -> int:
     }
 
     if args.export_overrides:
-        Path(args.export_overrides).write_text(
-            json.dumps(overrides, indent=2) + "\n",
-            encoding="utf-8",
+        preset_name = args.preset_name or f"layer4-{args.filament.strip().lower()}-overrides"
+        write_process_override_profile(
+            args.export_overrides,
+            overrides,
+            preset_name=preset_name,
+            base_preset=args.base_preset,
         )
 
     print(json.dumps(payload, indent=2))
@@ -86,7 +92,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze = sub.add_parser("analyze", help="Analyze an STL and suggest OrcaSlicer overrides.")
     p_analyze.add_argument("model", help="Path to an ASCII or binary STL file.")
     p_analyze.add_argument("--filament", default="pla", help="Filament type (e.g. pla, petg, abs, asa).")
-    p_analyze.add_argument("--export-overrides", help="Optional path to write overrides JSON.")
+    p_analyze.add_argument(
+        "--export-overrides",
+        help=(
+            "Optional path to write a loadable OrcaSlicer process override preset JSON. "
+            "Place the file inside an OrcaSlicer user '<profile>/process/' folder before "
+            "passing it to --load-settings."
+        ),
+    )
+    p_analyze.add_argument(
+        "--base-preset",
+        default=DEFAULT_BASE_PROCESS_PRESET,
+        help=(
+            "Installed OrcaSlicer process preset that the exported override preset inherits "
+            f"(default: '{DEFAULT_BASE_PROCESS_PRESET}')."
+        ),
+    )
+    p_analyze.add_argument(
+        "--preset-name",
+        help="Display name inside the exported OrcaSlicer process preset (default: layer4-<filament>-overrides).",
+    )
     p_analyze.set_defaults(func=_cmd_analyze)
 
     p_prompt = sub.add_parser("inspect-prompt", help="Print standardized vision inspection prompt + schema.")
