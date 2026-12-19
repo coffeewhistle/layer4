@@ -27,7 +27,7 @@
     "id": "binary-3mf-reader",
     "title": "Add minimal 3MF mesh reader (stdlib zipfile + xml)",
     "tier": 1,
-    "status": "open",
+    "status": "done",
     "area": "analyzer",
     "acceptance": [
       "Load triangles from .3mf files using only Python stdlib zipfile and xml.etree.",

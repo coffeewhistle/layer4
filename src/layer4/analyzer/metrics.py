@@ -4,7 +4,8 @@ import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from layer4.analyzer.stl import Triangle, load_stl
+from layer4.analyzer.mesh import load_model
+from layer4.analyzer.stl import Triangle
 
 
 @dataclass(frozen=True)
@@ -63,7 +64,7 @@ def analyze_triangles(
     bed_tolerance_mm: float = 0.2,
     sharp_corner_max_deg: float = 100.0,
 ) -> AnalysisReport:
-    """Compute deterministic print-risk metrics from STL triangles.
+    """Compute deterministic print-risk metrics from mesh triangles.
 
     Assumes Z is up and the model's lowest Z sits on the build plate.
     """
@@ -143,4 +144,10 @@ def analyze_triangles(
 
 
 def analyze_stl(path: str | Path) -> AnalysisReport:
-    return analyze_triangles(load_stl(path))
+    """Analyze an STL file. Kept for backwards compatibility."""
+    return analyze_triangles(load_model(path))
+
+
+def analyze_model(path: str | Path) -> AnalysisReport:
+    """Analyze an STL or 3MF model file, dispatching on the file extension."""
+    return analyze_triangles(load_model(path))
