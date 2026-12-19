@@ -22,7 +22,7 @@ from layer4.vision import (
 
 
 def _cmd_analyze(args: argparse.Namespace) -> int:
-    report = analyze_model(args.model)
+    report = analyze_model(args.model, thin_wall_threshold_mm=args.thin_wall_threshold)
     overrides, matched = evaluate_rules(report.flags, filament=args.filament)
 
     payload = {
@@ -140,6 +140,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_analyze = sub.add_parser("analyze", help="Analyze an STL or 3MF model and suggest OrcaSlicer overrides.")
     p_analyze.add_argument("model", help="Path to an STL (.stl) or 3MF (.3mf) file.")
     p_analyze.add_argument("--filament", default="pla", help="Filament type (e.g. pla, petg, abs, asa).")
+    p_analyze.add_argument(
+        "--thin-wall-threshold",
+        type=float,
+        default=0.8,
+        help="Thin-wall risk threshold in millimetres (default: 0.8).",
+    )
     p_analyze.add_argument(
         "--export-overrides",
         help=(

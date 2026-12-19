@@ -55,5 +55,17 @@
     },
     "reason": "The model is tall relative to its bed contact area, so a brim and gentler first layer reduce the chance of tipping mid-print.",
     "source": "https://help.prusa3d.com/article/first-layer-issues_1804"
+  },
+  {
+    "id": "thin-wall-arachne-generator",
+    "when": {
+      "flags": ["thin_wall_risk"]
+    },
+    "overrides": {
+      "wall_generator": "arachne",
+      "detect_thin_wall": "0"
+    },
+    "reason": "Features thinner than two line widths were detected, so the Arachne wall generator varies extrusion width to print them instead of skipping or leaving gaps.",
+    "source": "https://www.orcaslicer.com/wiki/print_settings/quality/quality_settings_wall_and_surfaces"
   }
 ]

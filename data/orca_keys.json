@@ -62,5 +62,13 @@
   "wall_loops": {
     "description": "Number of perimeter wall loops around the part.",
     "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "detect_thin_wall": {
+    "description": "Print walls too thin for two line widths as a single extrusion line (classic wall generator).",
+    "source": "https://www.orcaslicer.com/wiki/print_settings/strength/strength_settings_walls"
+  },
+  "wall_generator": {
+    "description": "Wall generator mode: classic (fixed line widths) or arachne (variable-width walls that handle thin features).",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki/quality_settings_wall_generator"
   }
 }

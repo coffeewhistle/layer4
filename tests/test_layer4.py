@@ -15,6 +15,7 @@ from unittest.mock import patch
 from xml.sax.saxutils import escape
 
 from layer4.analyzer import analyze_model, analyze_stl, analyze_triangles, Triangle, load_3mf, load_model
+from layer4.analyzer.metrics import detect_thin_walls
 from layer4.calibration import append_measurement
 from layer4.cli import main
 from layer4.orca_plugin import build_process_override_profile
@@ -84,6 +85,31 @@ def _write_binary_stl(path: Path, triangles: list[Triangle]) -> None:
             )
         )
     path.write_bytes(b"".join(chunks))
+
+
+def _make_fin_triangles(thickness: float, height: float = 20.0, length: float = 40.0) -> list[Triangle]:
+    """Build a thin rectangular fin standing on the bed (thickness along X)."""
+    x0, x1 = 0.0, thickness
+    y0, y1 = 0.0, length
+    z0, z1 = 0.0, height
+    return _make_box_triangles_between(x0, x1, y0, y1, z0, z1)
+
+
+def _make_box_triangles_between(
+    x0: float, x1: float, y0: float, y1: float, z0: float, z1: float
+) -> list[Triangle]:
+    p000, p100 = (x0, y0, z0), (x1, y0, z0)
+    p110, p010 = (x1, y1, z0), (x0, y1, z0)
+    p001, p101 = (x0, y0, z1), (x1, y0, z1)
+    p111, p011 = (x1, y1, z1), (x0, y1, z1)
+    return [
+        Triangle(p000, p010, p110), Triangle(p000, p110, p100),
+        Triangle(p001, p101, p111), Triangle(p001, p111, p011),
+        Triangle(p000, p100, p101), Triangle(p000, p101, p001),
+        Triangle(p010, p011, p111), Triangle(p010, p111, p110),
+        Triangle(p000, p001, p011), Triangle(p000, p011, p010),
+        Triangle(p100, p110, p111), Triangle(p100, p111, p101),
+    ]
 
 
 def _write_ascii_stl(path: Path, triangles: list[Triangle]) -> None:
@@ -210,6 +236,53 @@ class AnalyzerTests(unittest.TestCase):
             r_bin = analyze_stl(bin_path)
             r_asc = analyze_stl(asc_path)
             self.assertEqual(r_bin.to_dict(), r_asc.to_dict())
+
+    def test_thin_fin_flags_thin_wall_risk(self) -> None:
+        fin = _make_fin_triangles(thickness=0.6)
+        report = analyze_triangles(fin)
+
+        self.assertIn("thin_wall_risk", report.flags)
+        self.assertEqual(report.thin_wall_count, 4)
+        self.assertAlmostEqual(report.thin_wall_min_width_mm or 0.0, 0.6, places=3)
+        self.assertEqual(report.thin_wall_threshold_mm, 0.8)
+
+    def test_thin_wall_detection_is_configurable_and_ignores_thick_walls(self) -> None:
+        thick = _make_fin_triangles(thickness=3.0)
+        report = analyze_triangles(thick)
+        self.assertNotIn("thin_wall_risk", report.flags)
+        self.assertEqual(report.thin_wall_count, 0)
+        self.assertIsNone(report.thin_wall_min_width_mm)
+
+        relaxed = analyze_triangles(thick, thin_wall_threshold_mm=3.2)
+        self.assertIn("thin_wall_risk", relaxed.flags)
+
+        self.assertEqual(detect_thin_walls([], threshold_mm=0.8), (0, None))
+        with self.assertRaises(ValueError):
+            detect_thin_walls([], threshold_mm=0.0)
+
+    def test_thin_wall_rule_selects_arachne_and_cli_reports_metric(self) -> None:
+        overrides, matched = evaluate_rules(["thin_wall_risk"], filament="pla")
+        self.assertEqual(
+            [rule.id for rule in matched],
+            ["thin-wall-arachne-generator"],
+        )
+        self.assertEqual(overrides["wall_generator"], "arachne")
+        self.assertEqual(overrides["detect_thin_wall"], "0")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            stl_path = Path(tmp) / "fin.stl"
+            _write_binary_stl(stl_path, _make_fin_triangles(thickness=0.6))
+
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                rc = main(["analyze", str(stl_path), "--thin-wall-threshold", "1.0"])
+            self.assertEqual(rc, 0)
+            payload = json.loads(stdout.getvalue())
+            self.assertIn("thin_wall_risk", payload["analysis"]["flags"])
+            self.assertEqual(payload["analysis"]["thin_wall_count"], 4)
+            self.assertAlmostEqual(payload["analysis"]["thin_wall_min_width_mm"], 0.6, places=3)
+            self.assertEqual(payload["analysis"]["thin_wall_threshold_mm"], 1.0)
+            self.assertEqual(payload["recommended_overrides"]["wall_generator"], "arachne")
 
     def test_minimal_3mf_matches_stl_analysis_and_cli(self) -> None:
         tris = _make_box_triangles(60.0, 40.0, 10.0)

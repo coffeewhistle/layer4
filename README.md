@@ -4,7 +4,7 @@ Pre-flight analysis, Layer 4 vision checks, and post-print tuning for **OrcaSlic
 
 Most 3D printing beginners don't want to learn 200 slicer knobs—they just want corners not to lift, overhangs not to droop, and printed parts to fit. **layer4** aims to close that loop:
 
-1. **Pre-print geometry analysis** (deterministic, local, no LLM required) — inspects an STL or 3MF file from the build-plate orientation to flag overhang risk, low bed-contact stability, sharp-corner warp risk, and aspect ratio.
+1. **Pre-print geometry analysis** (deterministic, local, no LLM required) — inspects an STL or 3MF file from the build-plate orientation to flag overhang risk, low bed-contact stability, sharp-corner warp risk, thin walls, and aspect ratio.
 2. **Declarative tuning rules** — maps risk flags + filament type to concrete OrcaSlicer parameter overrides with plain-English explanations and source links.
 3. **Vision checkpoints** — standardized Layer 4 (lifting/warping/first-layer squish) and post-print (stringing/overhangs/layer lines) inspection prompts, structured defect schemas, and a response validator that maps validated defects to OrcaSlicer overrides (see [docs/vision-validator.md](docs/vision-validator.md)).
 4. **Human-in-the-loop calibration log** — records caliper measurements and visual inspection notes to track real printer/filament adjustments over time.
