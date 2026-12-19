@@ -18,6 +18,9 @@ class AnalysisReport:
     overhang_ratio: float
     stability_ratio: float
     sharp_base_corners: int
+    thin_wall_count: int
+    thin_wall_min_width_mm: float | None
+    thin_wall_threshold_mm: float
     flags: list[str]
 
     def to_dict(self) -> dict:
@@ -58,11 +61,107 @@ def _convex_hull_2d(points: list[tuple[float, float]]) -> list[tuple[float, floa
     return lower[:-1] + upper[:-1]
 
 
+def _thin_wall_candidates(
+    triangles: list[Triangle],
+    *,
+    max_normal_z: float,
+    min_wall_area_mm2: float,
+    min_feature_height_mm: float,
+) -> list[tuple[float, float, float, float, float, float]]:
+    """Return candidate side-wall faces for thin-wall detection.
+
+    A candidate is a near-vertical triangle (|normal.z| below ``max_normal_z``)
+    with enough area and height to be a real feature rather than mesh noise.
+    Each entry is ``(min_x, max_x, min_y, max_y, min_z, max_z)``.
+    """
+    candidates: list[tuple[float, float, float, float, float, float]] = []
+    for tri in triangles:
+        normal, area = tri.cross_and_area()
+        if area < min_wall_area_mm2 or abs(normal[2]) > max_normal_z:
+            continue
+        xs = (tri.v1[0], tri.v2[0], tri.v3[0])
+        ys = (tri.v1[1], tri.v2[1], tri.v3[1])
+        zs = (tri.v1[2], tri.v2[2], tri.v3[2])
+        if max(zs) - min(zs) < min_feature_height_mm:
+            continue
+        candidates.append((min(xs), max(xs), min(ys), max(ys), min(zs), max(zs)))
+    return candidates
+
+
+def _pair_distance(
+    first: tuple[float, float, float, float, float, float],
+    second: tuple[float, float, float, float, float, float],
+) -> float | None:
+    """Return the wall thickness when two side faces are parallel and facing."""
+    f_min_x, f_max_x, f_min_y, f_max_y, f_min_z, f_max_z = first
+    s_min_x, s_max_x, s_min_y, s_max_y, s_min_z, s_max_z = second
+
+    # Faces must overlap vertically to be part of the same thin feature.
+    overlap_z = min(f_max_z, s_max_z) - max(f_min_z, s_min_z)
+    if overlap_z <= 0.0:
+        return None
+
+    # Both candidates must be flat in the pairing axis: a wall lying in a
+    # YZ plane has near-zero X extent, so a pair offset along X really is two
+    # opposite faces of a thin slab (not two triangles on the same wall).
+    if f_max_x - f_min_x <= 1e-6 and s_max_x - s_min_x <= 1e-6:
+        overlap_y = min(f_max_y, s_max_y) - max(f_min_y, s_min_y)
+        if overlap_y > 0.0:
+            gap_x = abs(f_min_x - s_min_x)
+            if gap_x > 1e-6:
+                return gap_x
+
+    if f_max_y - f_min_y <= 1e-6 and s_max_y - s_min_y <= 1e-6:
+        overlap_x = min(f_max_x, s_max_x) - max(f_min_x, s_min_x)
+        if overlap_x > 0.0:
+            gap_y = abs(f_min_y - s_min_y)
+            if gap_y > 1e-6:
+                return gap_y
+
+    return None
+
+
+def detect_thin_walls(
+    triangles: list[Triangle],
+    threshold_mm: float = 0.8,
+    *,
+    max_normal_z: float = 0.1,
+    min_wall_area_mm2: float = 1.0,
+    min_feature_height_mm: float = 1.0,
+) -> tuple[int, float | None]:
+    """Detect thin vertical features from paired, facing side-wall triangles.
+
+    The detector pairs near-vertical faces whose vertical and lateral extents
+    overlap and whose gap along X or Y is smaller than ``threshold_mm``. This
+    measures slab/fin thickness without slicing, so it flags a 0.6 mm fin but
+    not an ordinary 3 mm wall or a horizontal shelf.
+    """
+    if threshold_mm <= 0.0:
+        raise ValueError("threshold_mm must be positive.")
+
+    candidates = _thin_wall_candidates(
+        triangles,
+        max_normal_z=max_normal_z,
+        min_wall_area_mm2=min_wall_area_mm2,
+        min_feature_height_mm=min_feature_height_mm,
+    )
+    widths: list[float] = []
+    for index, first in enumerate(candidates):
+        for second in candidates[index + 1 :]:
+            width = _pair_distance(first, second)
+            if width is not None and width < threshold_mm:
+                widths.append(width)
+    if not widths:
+        return 0, None
+    return len(widths), round(min(widths), 3)
+
+
 def analyze_triangles(
     triangles: list[Triangle],
     overhang_angle_deg: float = 45.0,
     bed_tolerance_mm: float = 0.2,
     sharp_corner_max_deg: float = 100.0,
+    thin_wall_threshold_mm: float = 0.8,
 ) -> AnalysisReport:
     """Compute deterministic print-risk metrics from mesh triangles.
 
@@ -129,6 +228,11 @@ def analyze_triangles(
         flags.append("sharp_corner_warp_risk")
     if size_z >= 25.0 and stability_ratio >= 2.5:
         flags.append("low_bed_contact_stability")
+    thin_wall_count, thin_wall_min_width = detect_thin_walls(
+        triangles, threshold_mm=thin_wall_threshold_mm
+    )
+    if thin_wall_count > 0:
+        flags.append("thin_wall_risk")
 
     return AnalysisReport(
         triangle_count=len(triangles),
@@ -139,15 +243,18 @@ def analyze_triangles(
         overhang_ratio=round(overhang_ratio, 4),
         stability_ratio=round(stability_ratio, 2),
         sharp_base_corners=sharp_corners,
+        thin_wall_count=thin_wall_count,
+        thin_wall_min_width_mm=thin_wall_min_width,
+        thin_wall_threshold_mm=round(thin_wall_threshold_mm, 3),
         flags=flags,
     )
 
 
-def analyze_stl(path: str | Path) -> AnalysisReport:
+def analyze_stl(path: str | Path, *, thin_wall_threshold_mm: float = 0.8) -> AnalysisReport:
     """Analyze an STL file. Kept for backwards compatibility."""
-    return analyze_triangles(load_model(path))
+    return analyze_triangles(load_model(path), thin_wall_threshold_mm=thin_wall_threshold_mm)
 
 
-def analyze_model(path: str | Path) -> AnalysisReport:
+def analyze_model(path: str | Path, *, thin_wall_threshold_mm: float = 0.8) -> AnalysisReport:
     """Analyze an STL or 3MF model file, dispatching on the file extension."""
-    return analyze_triangles(load_model(path))
+    return analyze_triangles(load_model(path), thin_wall_threshold_mm=thin_wall_threshold_mm)

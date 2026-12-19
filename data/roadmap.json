@@ -3,7 +3,7 @@
     "id": "thin-wall-risk-check",
     "title": "Add thin-wall risk detector to analyzer",
     "tier": 1,
-    "status": "open",
+    "status": "done",
     "area": "analyzer",
     "acceptance": [
       "Detect narrow features below a configurable nozzle-width threshold (default 0.8 mm).",
