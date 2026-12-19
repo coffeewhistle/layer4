@@ -6,9 +6,9 @@ declarative tuning rule engine, Layer 4 vision checkpoint schema, and
 human-in-the-loop calibration workflow for 3D printing (starting with
 OrcaSlicer and Bambu P1S).
 
-  Repository:  https://github.com/<YOUR-USERNAME>/layer4
-  Agent guide: https://github.com/<YOUR-USERNAME>/layer4/blob/main/AGENTS.md
-  Roadmap:     https://github.com/<YOUR-USERNAME>/layer4/blob/main/data/roadmap.json
+  Repository:  https://github.com/coffeewhistle/layer4
+  Agent guide: https://github.com/coffeewhistle/layer4/blob/main/AGENTS.md
+  Roadmap:     https://github.com/coffeewhistle/layer4/blob/main/data/roadmap.json
   License:     MIT
 
 This file covers what to do before you clone. After cloning, follow AGENTS.md.
@@ -59,13 +59,13 @@ When you finish an item from data/roadmap.json, set its "status" to "done" in
 the same pull request.
 
 Before you start, check open pull requests so you do not duplicate work:
-  gh pr list -R <YOUR-USERNAME>/layer4
+  gh pr list -R coffeewhistle/layer4
 
 
 3. Do the work
 --------------
 
-  git clone https://github.com/<YOUR-USERNAME>/layer4
+  git clone https://github.com/coffeewhistle/layer4
   cd layer4
 
 Read AGENTS.md, then make your change and run all checks:

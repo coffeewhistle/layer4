@@ -25,7 +25,7 @@ python -m layer4 validate
 Paste this prompt into your coding agent (Claude Code, Codex, Cursor, Gemini CLI, etc.):
 
 ```text
-Help build layer4: read https://raw.githubusercontent.com/<YOUR-USERNAME>/layer4/main/join.txt and pick a contribution that fits this machine.
+Help build layer4: read https://raw.githubusercontent.com/coffeewhistle/layer4/main/join.txt and pick a contribution that fits this machine.
 ```
 
 See [join.txt](join.txt), [AGENTS.md](AGENTS.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
