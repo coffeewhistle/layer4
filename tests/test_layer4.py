@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape
 
 from layer4.analyzer import analyze_model, analyze_stl, analyze_triangles, Triangle, load_3mf, load_model
 from layer4.analyzer.metrics import detect_floating_islands, detect_thin_walls
-from layer4.calibration import append_measurement
+from layer4.calibration import append_measurement, load_measurements, recommend_compensation
 from layer4.cli import main
 from layer4.orca_plugin import build_process_override_profile
 from layer4.orca_plugin.layer4_checkpoint import layer4_checkpoint_gcode
@@ -490,6 +490,120 @@ class RulesAndVisionTests(unittest.TestCase):
 
     def test_repo_data_is_valid(self) -> None:
         self.assertEqual(validate_repo_data(), [])
+
+
+class CalibrationRecommendationTests(unittest.TestCase):
+    def _write_log(self, log: Path, entries: list[dict]) -> None:
+        log.write_text(
+            "".join(json.dumps(entry) + "\n" for entry in entries),
+            encoding="utf-8",
+        )
+
+    def test_positive_and_negative_deltas_map_to_compensation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "cal.jsonl"
+            # Holes print undersized (delta -0.18) -> enlarge holes (+0.18).
+            append_measurement(log, feature="hole_m3", expected_mm=3.0, actual_mm=2.82, filament="pla")
+            append_measurement(log, feature="hole_m5", expected_mm=5.0, actual_mm=4.82, filament="pla")
+            # Outer walls print oversized (delta +0.10) -> shrink contour (-0.10).
+            append_measurement(log, feature="outer_x", expected_mm=40.0, actual_mm=40.10, filament="pla")
+
+            result = recommend_compensation(log)
+
+            self.assertEqual(result["samples"], {"holes": 2, "outer_walls": 1, "skipped": 0})
+            self.assertAlmostEqual(result["average_delta_mm"]["holes"], -0.18, places=4)
+            self.assertAlmostEqual(result["average_delta_mm"]["outer_walls"], 0.1, places=4)
+            self.assertEqual(
+                result["recommended_overrides"],
+                {"xy_hole_compensation": "0.18", "xy_contour_compensation": "-0.1"},
+            )
+
+    def test_empty_log_recommends_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "empty.jsonl"
+            log.write_text("", encoding="utf-8")
+
+            result = recommend_compensation(log)
+
+            self.assertEqual(result["recommended_overrides"], {})
+            self.assertEqual(result["samples"], {"holes": 0, "outer_walls": 0, "skipped": 0})
+            self.assertTrue(any("no holes measurements" in note for note in result["notes"]))
+            self.assertTrue(any("no outer_walls measurements" in note for note in result["notes"]))
+
+    def test_missing_log_file_is_reported_not_fatal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "does_not_exist.jsonl"
+
+            result = recommend_compensation(log)
+
+            self.assertEqual(result["recommended_overrides"], {})
+            self.assertTrue(any("log file not found" in note for note in result["notes"]))
+
+    def test_filament_filter_and_min_samples(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "cal.jsonl"
+            append_measurement(log, feature="hole_m3", expected_mm=3.0, actual_mm=2.9, filament="pla")
+            append_measurement(log, feature="hole_m3", expected_mm=3.0, actual_mm=2.7, filament="petg")
+            append_measurement(log, feature="outer_x", expected_mm=40.0, actual_mm=40.2, filament="petg")
+
+            petg = recommend_compensation(log, filament="petg")
+            self.assertEqual(petg["samples"], {"holes": 1, "outer_walls": 1, "skipped": 0})
+            self.assertEqual(
+                petg["recommended_overrides"],
+                {"xy_hole_compensation": "0.3", "xy_contour_compensation": "-0.2"},
+            )
+
+            strict = recommend_compensation(log, filament="petg", min_samples=2)
+            self.assertEqual(strict["recommended_overrides"], {})
+            self.assertTrue(any("need 2" in note for note in strict["notes"]))
+
+            with self.assertRaises(ValueError):
+                recommend_compensation(log, min_samples=0)
+
+    def test_unrecognized_features_are_skipped_and_delta_can_be_derived(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "cal.jsonl"
+            self._write_log(
+                log,
+                [
+                    {"feature": "hole_m3", "expected_mm": 3.0, "actual_mm": 2.8, "filament": "pla"},
+                    {"feature": "z_height", "expected_mm": 10.0, "actual_mm": 10.05, "filament": "pla"},
+                    {"feature": "outer_y", "delta_mm": 0.05, "filament": "pla"},
+                ],
+            )
+
+            result = recommend_compensation(log)
+
+            self.assertEqual(result["samples"]["skipped"], 1)
+            self.assertEqual(
+                result["recommended_overrides"],
+                {"xy_hole_compensation": "0.2", "xy_contour_compensation": "-0.05"},
+            )
+            self.assertEqual(len(load_measurements(log)), 3)
+
+    def test_malformed_log_line_raises_clear_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "bad.jsonl"
+            log.write_text('{"feature": "hole_m3"}\nnot json\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "line 2"):
+                load_measurements(log)
+
+    def test_cli_recommend_compensation_end_to_end(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "cal.jsonl"
+            append_measurement(log, feature="hole_m3", expected_mm=3.0, actual_mm=2.82, filament="pla")
+            append_measurement(log, feature="outer_x", expected_mm=40.0, actual_mm=40.1, filament="pla")
+
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                rc = main(["recommend-compensation", "--log", str(log)])
+
+            self.assertEqual(rc, 0)
+            payload = json.loads(stdout.getvalue())
+            self.assertEqual(
+                payload["recommended_overrides"],
+                {"xy_hole_compensation": "0.18", "xy_contour_compensation": "-0.1"},
+            )
 
 
 class OrcaPresetExportTests(unittest.TestCase):

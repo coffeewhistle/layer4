@@ -39,7 +39,7 @@
     "id": "caliper-tolerance-recommendations",
     "title": "Suggest XY hole and contour compensation from calibration logs",
     "tier": 1,
-    "status": "open",
+    "status": "done",
     "area": "calibration",
     "acceptance": [
       "Compute average delta from recorded caliper measurements for holes and outer walls.",

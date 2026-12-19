@@ -18,6 +18,8 @@ python -m layer4 inspect-prompt --stage layer4
 python -m layer4 validate-inspection inspection.json --stage layer4
 python -m layer4 defects
 python -m layer4 validate
+python -m layer4 log-measurement --feature hole_m3 --expected 3.0 --actual 2.82 --filament pla
+python -m layer4 recommend-compensation --log calibration_log.jsonl --filament pla
 ```
 
 To export the recommended tuning overrides as a loadable OrcaSlicer user

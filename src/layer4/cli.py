@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 from layer4.analyzer import analyze_model
-from layer4.calibration import append_measurement
+from layer4.calibration import append_measurement, recommend_compensation
 from layer4.orca_plugin import (
     DEFAULT_BASE_PROCESS_PRESET,
     write_process_override_profile,
@@ -147,6 +147,16 @@ def _cmd_log_measurement(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_recommend_compensation(args: argparse.Namespace) -> int:
+    payload = recommend_compensation(
+        args.log,
+        filament=args.filament,
+        min_samples=args.min_samples,
+    )
+    print(json.dumps(payload, indent=2))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="layer4",
@@ -213,6 +223,24 @@ def build_parser() -> argparse.ArgumentParser:
     p_log.add_argument("--printer", default="bambu-p1s")
     p_log.add_argument("--notes", default="")
     p_log.set_defaults(func=_cmd_log_measurement)
+
+    p_rec = sub.add_parser(
+        "recommend-compensation",
+        help="Compute xy_hole_compensation / xy_contour_compensation from a calibration log.",
+    )
+    p_rec.add_argument("--log", default="calibration_log.jsonl")
+    p_rec.add_argument(
+        "--filament",
+        default=None,
+        help="Only use measurements recorded for this filament (e.g. pla, petg).",
+    )
+    p_rec.add_argument(
+        "--min-samples",
+        type=int,
+        default=1,
+        help="Minimum measurements required per feature class before recommending (default: 1).",
+    )
+    p_rec.set_defaults(func=_cmd_recommend_compensation)
 
     p_validate_inspection = sub.add_parser(
         "validate-inspection",
