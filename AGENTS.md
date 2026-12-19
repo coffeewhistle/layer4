@@ -8,7 +8,7 @@ Instructions for coding agents working inside the `layer4` repository.
 
 ### Architecture
 
-- `src/layer4/analyzer/` — Deterministic mesh geometry parsing (STL ASCII & binary) and risk detectors. No LLM calls here.
+- `src/layer4/analyzer/` — Deterministic mesh geometry parsing (STL ASCII & binary, minimal 3MF via stdlib `zipfile` + XML) and risk detectors. No LLM calls here.
 - `src/layer4/rules.py` — Loads `data/rules/*.json` and evaluates risk flags + filament into OrcaSlicer process override dicts with plain-English explanations.
 - `src/layer4/vision.py` — Standardized prompts and structured JSON response schemas for `layer4` and `final` photo inspections.
 - `src/layer4/calibration.py` — Local human-in-the-loop calibration log helper (caliper measurements & visual inspection notes).

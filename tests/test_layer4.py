@@ -8,11 +8,13 @@ import sys
 import tempfile
 import types
 import unittest
+import zipfile
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+from xml.sax.saxutils import escape
 
-from layer4.analyzer import analyze_stl, analyze_triangles, Triangle
+from layer4.analyzer import analyze_model, analyze_stl, analyze_triangles, Triangle, load_3mf, load_model
 from layer4.calibration import append_measurement
 from layer4.cli import main
 from layer4.orca_plugin import build_process_override_profile
@@ -98,6 +100,82 @@ def _write_ascii_stl(path: Path, triangles: list[Triangle]) -> None:
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _unique_vertices(triangles: list[Triangle]) -> tuple[list[tuple[float, float, float]], list[tuple[int, int, int]]]:
+    vertices: list[tuple[float, float, float]] = []
+    lookup: dict[tuple[float, float, float], int] = {}
+    faces: list[tuple[int, int, int]] = []
+    for tri in triangles:
+        face = []
+        for vertex in (tri.v1, tri.v2, tri.v3):
+            if vertex not in lookup:
+                lookup[vertex] = len(vertices)
+                vertices.append(vertex)
+            face.append(lookup[vertex])
+        faces.append((face[0], face[1], face[2]))
+    return vertices, faces
+
+
+def _mesh_xml(triangles: list[Triangle], *, unit: str = "millimeter") -> str:
+    vertices, faces = _unique_vertices(triangles)
+    vertex_xml = "".join(
+        f'<vertex x="{x}" y="{y}" z="{z}"/>' for x, y, z in vertices
+    )
+    triangle_xml = "".join(
+        f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in faces
+    )
+    return (
+        '<model unit="{unit}" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+        '<resources><object id="1" type="model"><mesh>'
+        f"<vertices>{vertex_xml}</vertices><triangles>{triangle_xml}</triangles>"
+        "</mesh></object></resources>"
+        '<build><item objectid="1"/></build></model>'
+    ).format(unit=escape(unit))
+
+
+def _write_minimal_3mf(path: Path, triangles: list[Triangle], *, unit: str = "millimeter") -> None:
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "_rels/.rels",
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Target="/3D/3dmodel.model" Id="rel-1" '
+            'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>',
+        )
+        archive.writestr("3D/3dmodel.model", _mesh_xml(triangles, unit=unit))
+
+
+def _write_external_component_3mf(
+    path: Path,
+    triangles: list[Triangle],
+    *,
+    component_transform: str = "1 0 0 0 1 0 0 0 1 10 20 5",
+    build_transform: str = "1 0 0 0 1 0 0 0 1 100 200 0",
+) -> None:
+    root_xml = (
+        '<model unit="millimeter" '
+        'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" '
+        'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06">'
+        "<resources>"
+        '<object id="2" type="model"><components>'
+        f'<component p:path="/3D/Objects/box.model" objectid="1" '
+        f'transform="{escape(component_transform, {chr(34): "&quot;"})}"/>'
+        "</components></object>"
+        "</resources>"
+        f'<build><item objectid="2" transform="{escape(build_transform, {chr(34): "&quot;"})}"/></build>'
+        "</model>"
+    )
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "_rels/.rels",
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Target="/3D/3dmodel.model" Id="rel-1" '
+            'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>',
+        )
+        archive.writestr("3D/3dmodel.model", root_xml)
+        archive.writestr("3D/Objects/box.model", _mesh_xml(triangles))
+
+
 class AnalyzerTests(unittest.TestCase):
     def test_wide_box_flags_sharp_corner_warp_risk(self) -> None:
         report = analyze_triangles(_make_box_triangles(60.0, 40.0, 10.0))
@@ -132,6 +210,84 @@ class AnalyzerTests(unittest.TestCase):
             r_bin = analyze_stl(bin_path)
             r_asc = analyze_stl(asc_path)
             self.assertEqual(r_bin.to_dict(), r_asc.to_dict())
+
+    def test_minimal_3mf_matches_stl_analysis_and_cli(self) -> None:
+        tris = _make_box_triangles(60.0, 40.0, 10.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            stl_path = Path(tmp) / "box.stl"
+            model_path = Path(tmp) / "box.3mf"
+            _write_binary_stl(stl_path, tris)
+            _write_minimal_3mf(model_path, tris)
+
+            loaded = load_3mf(model_path)
+            self.assertEqual(len(loaded), len(tris))
+            self.assertEqual(sorted(t.v1 for t in loaded), sorted(t.v1 for t in tris))
+
+            stl_report = analyze_stl(stl_path)
+            mf_report = analyze_model(model_path)
+            self.assertEqual(mf_report.to_dict(), stl_report.to_dict())
+            self.assertEqual(mf_report.size_xyz_mm, (60.0, 40.0, 10.0))
+            self.assertEqual(load_model(model_path), loaded)
+
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                rc = main(["analyze", str(model_path), "--filament", "pla"])
+            self.assertEqual(rc, 0)
+            payload = json.loads(stdout.getvalue())
+            self.assertEqual(payload["analysis"]["triangle_count"], len(tris))
+            self.assertEqual(payload["analysis"]["size_xyz_mm"], [60.0, 40.0, 10.0])
+            self.assertIn("sharp_corner_warp_risk", payload["analysis"]["flags"])
+
+    def test_3mf_external_component_and_build_transforms_are_applied(self) -> None:
+        tris = _make_box_triangles(20.0, 10.0, 5.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            model_path = Path(tmp) / "external.3mf"
+            _write_external_component_3mf(model_path, tris)
+
+            loaded = load_3mf(model_path)
+            shifted = {
+                (v[0] + 110.0, v[1] + 220.0, v[2] + 5.0)
+                for tri in tris
+                for v in (tri.v1, tri.v2, tri.v3)
+            }
+            loaded_points = {v for tri in loaded for v in (tri.v1, tri.v2, tri.v3)}
+            self.assertEqual(loaded_points, shifted)
+
+            report = analyze_model(model_path)
+            self.assertEqual(report.size_xyz_mm, (20.0, 10.0, 5.0))
+            self.assertEqual(report.min_z_mm, 5.0)
+
+    def test_3mf_unit_conversion_and_malformed_archives(self) -> None:
+        tris = _make_box_triangles(2.0, 1.0, 1.0)
+        with tempfile.TemporaryDirectory() as tmp:
+            inch_path = Path(tmp) / "inches.3mf"
+            _write_minimal_3mf(inch_path, tris, unit="inch")
+            report = analyze_model(inch_path)
+            self.assertEqual(report.size_xyz_mm, (50.8, 25.4, 25.4))
+
+            bad_zip = Path(tmp) / "bad.3mf"
+            bad_zip.write_text("not a zip archive", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "not a ZIP/3MF archive"):
+                load_3mf(bad_zip)
+
+            missing_model = Path(tmp) / "missing.3mf"
+            with zipfile.ZipFile(missing_model, "w") as archive:
+                archive.writestr("readme.txt", "no model here")
+            with self.assertRaisesRegex(ValueError, "does not contain a 3dmodel.model part"):
+                load_3mf(missing_model)
+
+            bad_index = Path(tmp) / "bad_index.3mf"
+            with zipfile.ZipFile(bad_index, "w") as archive:
+                archive.writestr(
+                    "3D/3dmodel.model",
+                    '<model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
+                    '<resources><object id="1"><mesh><vertices>'
+                    '<vertex x="0" y="0" z="0"/><vertex x="1" y="0" z="0"/><vertex x="0" y="1" z="0"/>'
+                    '</vertices><triangles><triangle v1="0" v2="1" v3="99"/></triangles></mesh></object></resources>'
+                    '<build><item objectid="1"/></build></model>',
+                )
+            with self.assertRaisesRegex(ValueError, "outside its vertex list"):
+                load_3mf(bad_index)
 
 
 class RulesAndVisionTests(unittest.TestCase):

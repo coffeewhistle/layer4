@@ -4,7 +4,7 @@ import argparse
 import json
 import sys
 
-from layer4.analyzer import analyze_stl
+from layer4.analyzer import analyze_model
 from layer4.calibration import append_measurement
 from layer4.orca_plugin import (
     DEFAULT_BASE_PROCESS_PRESET,
@@ -16,7 +16,7 @@ from layer4.vision import build_inspection_prompt, load_defects
 
 
 def _cmd_analyze(args: argparse.Namespace) -> int:
-    report = analyze_stl(args.model)
+    report = analyze_model(args.model)
     overrides, matched = evaluate_rules(report.flags, filament=args.filament)
 
     payload = {
@@ -89,8 +89,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_analyze = sub.add_parser("analyze", help="Analyze an STL and suggest OrcaSlicer overrides.")
-    p_analyze.add_argument("model", help="Path to an ASCII or binary STL file.")
+    p_analyze = sub.add_parser("analyze", help="Analyze an STL or 3MF model and suggest OrcaSlicer overrides.")
+    p_analyze.add_argument("model", help="Path to an STL (.stl) or 3MF (.3mf) file.")
     p_analyze.add_argument("--filament", default="pla", help="Filament type (e.g. pla, petg, abs, asa).")
     p_analyze.add_argument(
         "--export-overrides",
