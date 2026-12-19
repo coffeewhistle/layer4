@@ -94,5 +94,41 @@
       "Record filament type, bed temperature, Layer 4 observation, and final caliper measurements.",
       "Keep any committed reference photos compressed and small (<200 KB each)."
     ]
+  },
+  {
+    "id": "orca-plugin-postprocess-hook",
+    "title": "Add OrcaSlicer SlicingPipelineCapabilityBase layer-4 marker/pause hook",
+    "tier": 2,
+    "status": "open",
+    "area": "orca_plugin",
+    "acceptance": [
+      "Implement an opt-in G-code post-process hook targeting `psGCodePostProcess` that inserts a configurable comment or pause at the end of layer 4.",
+      "Keep the OrcaSlicer runtime import isolated so Tier 1 tests still pass without OrcaSlicer installed.",
+      "Include unit tests running the G-code transform against a small sample G-code fixture."
+    ]
+  },
+  {
+    "id": "bambu-p1s-layer4-snapshot-capture",
+    "title": "Document or script Bambu P1S Layer 4 camera snapshot capture",
+    "tier": 3,
+    "status": "open",
+    "area": "vision",
+    "acceptance": [
+      "Document a local-only, secret-free workflow to grab a chamber camera frame at layer 4 on a Bambu P1S (no credentials committed).",
+      "Feed the frame into the `layer4 inspect-prompt --stage layer4` schema and record one sample JSON output.",
+      "Verify any example image committed to the repo is compressed and under 200 KB."
+    ]
+  },
+  {
+    "id": "caliper-benchmark-coupon",
+    "title": "Log Bambu P1S caliper measurements for a hole + outer-wall coupon",
+    "tier": 3,
+    "status": "open",
+    "area": "calibration",
+    "acceptance": [
+      "Print a small calibration coupon with known outer dimensions and M3/M5/M8 holes.",
+      "Record expected vs. measured values using `layer4 log-measurement` for at least one filament.",
+      "Attach a short summary of any observed offset without committing personal local paths."
+    ]
   }
 ]
