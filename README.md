@@ -6,7 +6,7 @@ Most 3D printing beginners don't want to learn 200 slicer knobs—they just want
 
 1. **Pre-print geometry analysis** (deterministic, local, no LLM required) — inspects an STL or 3MF file from the build-plate orientation to flag overhang risk, low bed-contact stability, sharp-corner warp risk, and aspect ratio.
 2. **Declarative tuning rules** — maps risk flags + filament type to concrete OrcaSlicer parameter overrides with plain-English explanations and source links.
-3. **Vision checkpoints** — standardized Layer 4 (lifting/warping/first-layer squish) and post-print (stringing/overhangs/layer lines) inspection prompts and structured defect schemas.
+3. **Vision checkpoints** — standardized Layer 4 (lifting/warping/first-layer squish) and post-print (stringing/overhangs/layer lines) inspection prompts, structured defect schemas, and a response validator that maps validated defects to OrcaSlicer overrides (see [docs/vision-validator.md](docs/vision-validator.md)).
 4. **Human-in-the-loop calibration log** — records caliper measurements and visual inspection notes to track real printer/filament adjustments over time.
 
 ## Quick start (zero dependencies, Python 3.11+)
@@ -15,6 +15,7 @@ Most 3D printing beginners don't want to learn 200 slicer knobs—they just want
 python -m layer4 analyze path/to/model.stl --filament petg
 python -m layer4 analyze path/to/model.3mf --filament petg
 python -m layer4 inspect-prompt --stage layer4
+python -m layer4 validate-inspection inspection.json --stage layer4
 python -m layer4 defects
 python -m layer4 validate
 ```
