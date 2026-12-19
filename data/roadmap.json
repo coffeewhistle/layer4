@@ -1,0 +1,98 @@
+[
+  {
+    "id": "thin-wall-risk-check",
+    "title": "Add thin-wall risk detector to analyzer",
+    "tier": 1,
+    "status": "open",
+    "area": "analyzer",
+    "acceptance": [
+      "Detect narrow features below a configurable nozzle-width threshold (default 0.8 mm).",
+      "Add unit tests using a dynamically generated thin-fin STL.",
+      "Add a matching rule or explanation linking to OrcaSlicer wall settings."
+    ]
+  },
+  {
+    "id": "floating-island-check",
+    "title": "Detect mid-air islands and unsupported bottom faces",
+    "tier": 1,
+    "status": "open",
+    "area": "analyzer",
+    "acceptance": [
+      "Flag horizontal downward-facing surfaces positioned above the build plate (z > layer threshold).",
+      "Add unit tests covering both grounded boxes and floating overhangs.",
+      "Emit a clear plain-English warning in the CLI report."
+    ]
+  },
+  {
+    "id": "binary-3mf-reader",
+    "title": "Add minimal 3MF mesh reader (stdlib zipfile + xml)",
+    "tier": 1,
+    "status": "open",
+    "area": "analyzer",
+    "acceptance": [
+      "Load triangles from .3mf files using only Python stdlib zipfile and xml.etree.",
+      "Support `layer4 analyze model.3mf` with no external dependencies.",
+      "Add unit test creating a minimal .3mf archive in memory or temp dir."
+    ]
+  },
+  {
+    "id": "caliper-tolerance-recommendations",
+    "title": "Suggest XY hole and contour compensation from calibration logs",
+    "tier": 1,
+    "status": "open",
+    "area": "calibration",
+    "acceptance": [
+      "Compute average delta from recorded caliper measurements for holes and outer walls.",
+      "Output recommended `xy_hole_compensation` and `xy_contour_compensation` overrides.",
+      "Cover positive, negative, and empty-log cases with unit tests."
+    ]
+  },
+  {
+    "id": "vision-response-validator",
+    "title": "Validate Layer 4 and final vision inspection JSON outputs",
+    "tier": 1,
+    "status": "open",
+    "area": "vision",
+    "acceptance": [
+      "Verify detected defect IDs exist in `data/defects.json` and severity is valid.",
+      "Map validated vision defects straight into recommended OrcaSlicer overrides.",
+      "Include unit tests for valid and malformed model outputs."
+    ]
+  },
+  {
+    "id": "filament-specific-rules-petg-tpu",
+    "title": "Add verified PETG and TPU adhesion/stringing rules",
+    "tier": 1,
+    "status": "open",
+    "area": "rules",
+    "acceptance": [
+      "Add rules grounded in OrcaSlicer, Prusa, or Bambu Lab documentation URLs.",
+      "All override keys exist in `data/orca_keys.json`.",
+      "`layer4 validate` and all unit tests pass."
+    ]
+  },
+  {
+    "id": "orca-cli-strict-verification",
+    "title": "Verify generated process overrides with `orca-slicer --strict`",
+    "tier": 2,
+    "status": "open",
+    "area": "orca_plugin",
+    "acceptance": [
+      "Export a process override JSON file from `layer4 analyze`.",
+      "Confirm it loads cleanly in headless `orca-slicer --slice 1 --strict`.",
+      "Document exact CLI version and invocation tested."
+    ]
+  },
+  {
+    "id": "p1s-layer4-benchmark-dataset",
+    "title": "Capture Bambu P1S Layer 4 + final photo benchmark for a sharp-corner box",
+    "tier": 3,
+    "status": "open",
+    "area": "fixtures",
+    "acceptance": [
+      "Print a small sharp-corner coupon with and without recommended brim overrides.",
+      "Record filament type, bed temperature, Layer 4 observation, and final caliper measurements.",
+      "Keep any committed reference photos compressed and small (<200 KB each)."
+    ]
+  }
+]

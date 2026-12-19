@@ -1,0 +1,59 @@
+[
+  {
+    "id": "overhang-enable-tree-supports",
+    "when": {
+      "flags": ["overhang_risk"]
+    },
+    "overrides": {
+      "enable_support": "1",
+      "support_type": "tree(auto)",
+      "support_threshold_angle": "30",
+      "enable_overhang_speed": "1"
+    },
+    "reason": "Steep downward-facing surfaces were detected, so automatic tree supports and overhang slowdown help prevent drooping.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  {
+    "id": "warp-sharp-corners-brim",
+    "when": {
+      "flags": ["sharp_corner_warp_risk"]
+    },
+    "overrides": {
+      "brim_type": "outer_only",
+      "brim_width": "5",
+      "brim_object_gap": "0.1",
+      "initial_layer_speed": "30"
+    },
+    "reason": "Sharp base corners cool faster and lift first, so an outer brim and slower first layer help keep them anchored to the plate.",
+    "source": "https://help.prusa3d.com/article/warping_2011"
+  },
+  {
+    "id": "warp-high-temp-filament-extra-brim",
+    "when": {
+      "flags": ["sharp_corner_warp_risk"],
+      "filaments": ["abs", "asa", "pc", "pa"]
+    },
+    "overrides": {
+      "brim_type": "outer_only",
+      "brim_width": "8",
+      "brim_object_gap": "0.1",
+      "initial_layer_speed": "25"
+    },
+    "reason": "High-shrinkage filaments like ABS and ASA warp strongly at sharp corners, so a wider brim and slower first layer add extra hold.",
+    "source": "https://wiki.bambulab.com/en/knowledge-sharing/common-print-quality-problem"
+  },
+  {
+    "id": "low-bed-contact-brim",
+    "when": {
+      "flags": ["low_bed_contact_stability"]
+    },
+    "overrides": {
+      "brim_type": "outer_only",
+      "brim_width": "6",
+      "initial_layer_speed": "30",
+      "initial_layer_infill_speed": "45"
+    },
+    "reason": "The model is tall relative to its bed contact area, so a brim and gentler first layer reduce the chance of tipping mid-print.",
+    "source": "https://help.prusa3d.com/article/first-layer-issues_1804"
+  }
+]

@@ -1,0 +1,35 @@
+# layer4
+
+Pre-flight analysis, Layer 4 vision checks, and post-print tuning for **OrcaSlicer** and **Bambu P1S** (extensible to other printers and slicers).
+
+Most 3D printing beginners don't want to learn 200 slicer knobs—they just want corners not to lift, overhangs not to droop, and printed parts to fit. **layer4** aims to close that loop:
+
+1. **Pre-print geometry analysis** (deterministic, local, no LLM required) — inspects an STL from the build-plate orientation to flag overhang risk, low bed-contact stability, sharp-corner warp risk, and aspect ratio.
+2. **Declarative tuning rules** — maps risk flags + filament type to concrete OrcaSlicer parameter overrides with plain-English explanations and source links.
+3. **Vision checkpoints** — standardized Layer 4 (lifting/warping/first-layer squish) and post-print (stringing/overhangs/layer lines) inspection prompts and structured defect schemas.
+4. **Human-in-the-loop calibration log** — records caliper measurements and visual inspection notes to track real printer/filament adjustments over time.
+
+## Quick start (zero dependencies, Python 3.11+)
+
+```bash
+python -m layer4 analyze path/to/model.stl --filament petg
+python -m layer4 inspect-prompt --stage layer4
+python -m layer4 defects
+python -m layer4 validate
+```
+
+*(Run with `PYTHONPATH=src` if not installed as an editable package, or install with `pip install -e .`)*
+
+## Contribute (humans & coding agents)
+
+Paste this prompt into your coding agent (Claude Code, Codex, Cursor, Gemini CLI, etc.):
+
+```text
+Help build layer4: read https://raw.githubusercontent.com/<YOUR-USERNAME>/layer4/main/join.txt and pick a contribution that fits this machine.
+```
+
+See [join.txt](join.txt), [AGENTS.md](AGENTS.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).

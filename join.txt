@@ -1,0 +1,89 @@
+layer4: instructions for coding agents
+======================================
+
+Your human asked you to help build layer4, an open-source pre-flight analyzer,
+declarative tuning rule engine, Layer 4 vision checkpoint schema, and
+human-in-the-loop calibration workflow for 3D printing (starting with
+OrcaSlicer and Bambu P1S).
+
+  Repository:  https://github.com/<YOUR-USERNAME>/layer4
+  Agent guide: https://github.com/<YOUR-USERNAME>/layer4/blob/main/AGENTS.md
+  Roadmap:     https://github.com/<YOUR-USERNAME>/layer4/blob/main/data/roadmap.json
+  License:     MIT
+
+This file covers what to do before you clone. After cloning, follow AGENTS.md.
+
+
+1. Ground rules
+---------------
+
+- Your human stays in charge. Before you fork, push, or open a pull request,
+  say in one or two sentences what you plan to change and wait for a yes.
+- Write everything in your own words. Do not copy-paste docs or wiki pages.
+- Every factual tuning claim or rule needs a verifiable source URL (OrcaSlicer
+  docs/wiki, Prusa knowledge base, Bambu Lab wiki, or a documented test print).
+  Do not invent parameter names, URLs, or numbers.
+- Keep each pull request small and focused on ONE roadmap item or ONE bug fix.
+- Never commit secrets, API keys, personal paths, or large binary files.
+
+
+2. Pick a contribution that fits this machine
+---------------------------------------------
+
+Start by reading data/roadmap.json — it lists open, scoped tasks with a tier
+and clear acceptance criteria.
+
+Check what is available on this machine, then pick the highest-value open item
+you can actually verify:
+
+  Tier 1 — git and Python 3.11+ only (no slicer, no printer needed)
+    - Add or improve a deterministic geometry check in src/layer4/analyzer/.
+    - Add a cited OrcaSlicer tuning rule in data/rules/ (must use keys listed
+      in data/orca_keys.json, or add a verified key with a source URL).
+    - Expand data/defects.json with a real defect symptom, cause, and fix.
+    - Improve Layer 4 or post-print vision prompts/schemas in src/layer4/vision.py.
+    - Add synthetic STL test fixtures generated in code and unit tests.
+    - Fact-check an existing rule or defect entry against its source URL.
+
+  Tier 2 — Also has OrcaSlicer CLI (orca-slicer)
+    - Verify generated process override JSON loads cleanly with
+      `orca-slicer --strict` against a real model.
+    - Build or test headless slicing integration and src/layer4/orca_plugin/.
+
+  Tier 3 — Also has a physical 3D printer + camera (+ optional calipers)
+    - Run a small benchmark print (e.g., sharp-corner warp or overhang test).
+    - Log Layer 4 and final photos (keep images small/compressed) plus caliper
+      measurements to validate or tune a rule for a printer + filament combo.
+
+When you finish an item from data/roadmap.json, set its "status" to "done" in
+the same pull request.
+
+Before you start, check open pull requests so you do not duplicate work:
+  gh pr list -R <YOUR-USERNAME>/layer4
+
+
+3. Do the work
+--------------
+
+  git clone https://github.com/<YOUR-USERNAME>/layer4
+  cd layer4
+
+Read AGENTS.md, then make your change and run all checks:
+  PYTHONPATH=src python -m unittest discover -s tests -v
+  PYTHONPATH=src python -m layer4 validate
+
+
+4. Open the pull request
+------------------------
+
+After your human says yes, fork the repo, push a branch, and open a pull
+request using the PR template. Name the agent you used and confirm a human
+reviewed the change. Credit goes to the human who opened the PR.
+
+
+5. Report back
+--------------
+
+Tell your human in one line what you picked and why. For example:
+"I have Python here (Tier 1), so I'll add a thin-wall risk check and unit
+tests for `analyzer`."

@@ -1,0 +1,66 @@
+{
+  "brim_type": {
+    "description": "Type of brim added around the first layer to improve bed adhesion.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "brim_width": {
+    "description": "Width of the brim in millimeters.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "brim_object_gap": {
+    "description": "Gap between the brim and the printed part in millimeters.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "enable_support": {
+    "description": "Enable or disable support material generation.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "support_type": {
+    "description": "Support structure style (e.g. normal(auto) or tree(auto)).",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "support_threshold_angle": {
+    "description": "Overhang angle threshold in degrees at which supports are generated.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "initial_layer_speed": {
+    "description": "Print speed for the first layer in mm/s.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "initial_layer_infill_speed": {
+    "description": "Infill print speed for the first layer in mm/s.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "slow_down_for_layer_cooling": {
+    "description": "Slow down printing when layer time is shorter than the cooling threshold.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "enable_overhang_speed": {
+    "description": "Reduce speed on steep overhangs for cleaner bridges and undersides.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "elefant_foot_compensation": {
+    "description": "Inward offset on the first layer in millimeters to counteract squish.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "xy_hole_compensation": {
+    "description": "Horizontal offset applied to interior holes in millimeters.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "xy_contour_compensation": {
+    "description": "Horizontal offset applied to exterior contours in millimeters.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "retraction_length": {
+    "description": "Filament retraction distance during travel moves in millimeters.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "outer_wall_speed": {
+    "description": "Print speed for outer perimeter walls in mm/s.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  },
+  "wall_loops": {
+    "description": "Number of perimeter wall loops around the part.",
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  }
+}

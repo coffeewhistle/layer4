@@ -1,0 +1,84 @@
+[
+  {
+    "id": "corner_lifting",
+    "name": "Corner Lifting / Warping",
+    "stage": "both",
+    "symptoms": [
+      "One or more base corners curl upward off the build plate.",
+      "Visible gap between the bottom edge and the bed or brim."
+    ],
+    "likely_causes": [
+      "Thermal contraction pulling sharp corners upward.",
+      "Insufficient bed adhesion or drafts cooling the print unevenly."
+    ],
+    "suggested_keys": ["brim_type", "brim_width", "initial_layer_speed"],
+    "source": "https://help.prusa3d.com/article/warping_2011"
+  },
+  {
+    "id": "poor_first_layer_adhesion",
+    "name": "Poor First Layer Adhesion",
+    "stage": "layer4",
+    "symptoms": [
+      "Lines on the bed look round, loose, or dragged by the nozzle.",
+      "Small perimeter features detach before layer 4 finishes."
+    ],
+    "likely_causes": [
+      "First layer printed too fast or bed surface needs cleaning.",
+      "Small footprint lacking enough surface area contact."
+    ],
+    "suggested_keys": ["initial_layer_speed", "initial_layer_infill_speed", "brim_width"],
+    "source": "https://help.prusa3d.com/article/first-layer-issues_1804"
+  },
+  {
+    "id": "drooping_overhangs",
+    "name": "Drooping Overhangs",
+    "stage": "final",
+    "symptoms": [
+      "Undersides of steep angles sag, curl upward, or show messy loops."
+    ],
+    "likely_causes": [
+      "Missing supports or overhang printed too quickly without cooling."
+    ],
+    "suggested_keys": ["enable_support", "support_type", "support_threshold_angle", "enable_overhang_speed"],
+    "source": "https://wiki.bambulab.com/en/knowledge-sharing/common-print-quality-problem"
+  },
+  {
+    "id": "stringing",
+    "name": "Stringing / Oozing",
+    "stage": "final",
+    "symptoms": [
+      "Fine hair-like strands stretched between separate towers or features."
+    ],
+    "likely_causes": [
+      "Insufficient retraction or damp filament."
+    ],
+    "suggested_keys": ["retraction_length"],
+    "source": "https://wiki.bambulab.com/en/knowledge-sharing/common-print-quality-problem"
+  },
+  {
+    "id": "elephant_foot",
+    "name": "Elephant Foot",
+    "stage": "final",
+    "symptoms": [
+      "The first few layers flare outward wider than the nominal wall above."
+    ],
+    "likely_causes": [
+      "First layer squished too close or bed temperature too high for the bottom layers."
+    ],
+    "suggested_keys": ["elefant_foot_compensation"],
+    "source": "https://help.prusa3d.com/article/elephant-foot-compensation_114487"
+  },
+  {
+    "id": "tight_holes",
+    "name": "Undersized Holes",
+    "stage": "final",
+    "symptoms": [
+      "Measured interior hole diameters are consistently smaller than CAD dimensions."
+    ],
+    "likely_causes": [
+      "Perimeter shrinkage and polygonal arc approximation inside small holes."
+    ],
+    "suggested_keys": ["xy_hole_compensation"],
+    "source": "https://github.com/SoftFever/OrcaSlicer/wiki"
+  }
+]
