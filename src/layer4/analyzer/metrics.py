@@ -192,7 +192,7 @@ def detect_floating_islands(
             continue
         triangle_min_z = min(tri.v1[2], tri.v2[2], tri.v3[2])
         height = triangle_min_z - min_z_mm
-        if height < height_threshold_mm:
+        if height <= 0.0 or height < height_threshold_mm:
             continue
         count += 1
         total_area += area

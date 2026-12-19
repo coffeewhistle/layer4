@@ -255,6 +255,12 @@ class AnalyzerTests(unittest.TestCase):
         self.assertEqual(report.floating_island_area_mm2, 0.0)
         self.assertIsNone(report.floating_island_min_height_mm)
 
+        zero_thresh = analyze_triangles(
+            _make_box_triangles(20.0, 20.0, 20.0), floating_island_height_threshold_mm=0.0
+        )
+        self.assertNotIn("floating_island_risk", zero_thresh.flags)
+        self.assertEqual(zero_thresh.floating_island_count, 0)
+
     def test_floating_island_detector_edge_cases_and_cli_warning(self) -> None:
         self.assertEqual(detect_floating_islands([]), (0, 0.0, None))
         with self.assertRaises(ValueError):
