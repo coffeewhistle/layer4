@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -46,9 +47,12 @@ def load_measurements(log_path: str | Path) -> list[dict]:
         if not line:
             continue
         try:
-            entries.append(json.loads(line))
+            parsed = json.loads(line)
         except json.JSONDecodeError as error:
             raise ValueError(f"{target}: invalid JSON on line {lineno}: {error.msg}") from error
+        if not isinstance(parsed, dict):
+            raise ValueError(f"{target}: expected a JSON object on line {lineno}")
+        entries.append(parsed)
     return entries
 
 
@@ -62,11 +66,25 @@ def _feature_kind(feature: str) -> str | None:
     return None
 
 
+def _as_finite_float(value: object) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) else None
+
+
 def _entry_delta_mm(entry: dict) -> float | None:
     if "delta_mm" in entry:
-        return float(entry["delta_mm"])
+        return _as_finite_float(entry["delta_mm"])
     if "expected_mm" in entry and "actual_mm" in entry:
-        return round(float(entry["actual_mm"]) - float(entry["expected_mm"]), 4)
+        expected = _as_finite_float(entry["expected_mm"])
+        actual = _as_finite_float(entry["actual_mm"])
+        if expected is None or actual is None:
+            return None
+        return round(actual - expected, 4)
     return None
 
 
@@ -78,11 +96,12 @@ def recommend_compensation(
 ) -> dict:
     """Compute recommended OrcaSlicer XY compensation from caliper measurements.
 
-    Sign convention: delta = actual - expected, so a negative hole delta means the
-    printed hole is undersized. OrcaSlicer's positive ``xy_hole_compensation``
-    enlarges holes and positive ``xy_contour_compensation`` enlarges the outer
-    contour, therefore the recommended compensation is ``expected - actual``
-    (i.e. the negated average delta) for both feature classes.
+    Sign and scale convention: delta = actual - expected, so a negative hole
+    delta means the printed hole diameter is undersized. OrcaSlicer's
+    ``xy_hole_compensation`` and ``xy_contour_compensation`` are per-wall
+    (radial) polygon offsets applied to both opposing walls, so a shift of
+    ``c`` changes total diameter/width by ``2 * c``. Therefore the recommended
+    compensation is ``(expected - actual) / 2`` (i.e. ``-average_delta / 2``).
     """
     if min_samples < 1:
         raise ValueError("min_samples must be at least 1")
@@ -129,7 +148,9 @@ def recommend_compensation(
                 f"only {len(samples)} {kind} measurement(s), need {min_samples}; skipping {key}"
             )
             continue
-        compensation = round(-average, 4)
+        compensation = round(-average / 2.0, 4)
+        if compensation == 0.0:
+            compensation = 0.0
         recommended[key] = str(compensation)
         direction = "enlarge" if compensation > 0 else "shrink" if compensation < 0 else "no change"
         notes.append(

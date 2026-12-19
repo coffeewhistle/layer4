@@ -515,7 +515,7 @@ class CalibrationRecommendationTests(unittest.TestCase):
             self.assertAlmostEqual(result["average_delta_mm"]["outer_walls"], 0.1, places=4)
             self.assertEqual(
                 result["recommended_overrides"],
-                {"xy_hole_compensation": "0.18", "xy_contour_compensation": "-0.1"},
+                {"xy_hole_compensation": "0.09", "xy_contour_compensation": "-0.05"},
             )
 
     def test_empty_log_recommends_nothing(self) -> None:
@@ -550,7 +550,7 @@ class CalibrationRecommendationTests(unittest.TestCase):
             self.assertEqual(petg["samples"], {"holes": 1, "outer_walls": 1, "skipped": 0})
             self.assertEqual(
                 petg["recommended_overrides"],
-                {"xy_hole_compensation": "0.3", "xy_contour_compensation": "-0.2"},
+                {"xy_hole_compensation": "0.15", "xy_contour_compensation": "-0.1"},
             )
 
             strict = recommend_compensation(log, filament="petg", min_samples=2)
@@ -577,7 +577,7 @@ class CalibrationRecommendationTests(unittest.TestCase):
             self.assertEqual(result["samples"]["skipped"], 1)
             self.assertEqual(
                 result["recommended_overrides"],
-                {"xy_hole_compensation": "0.2", "xy_contour_compensation": "-0.05"},
+                {"xy_hole_compensation": "0.1", "xy_contour_compensation": "-0.025"},
             )
             self.assertEqual(len(load_measurements(log)), 3)
 
@@ -587,6 +587,11 @@ class CalibrationRecommendationTests(unittest.TestCase):
             log.write_text('{"feature": "hole_m3"}\nnot json\n', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "line 2"):
                 load_measurements(log)
+
+            non_obj = Path(tmp) / "non_obj.jsonl"
+            non_obj.write_text("[1, 2, 3]\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "line 1"):
+                load_measurements(non_obj)
 
     def test_cli_recommend_compensation_end_to_end(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -602,7 +607,7 @@ class CalibrationRecommendationTests(unittest.TestCase):
             payload = json.loads(stdout.getvalue())
             self.assertEqual(
                 payload["recommended_overrides"],
-                {"xy_hole_compensation": "0.18", "xy_contour_compensation": "-0.1"},
+                {"xy_hole_compensation": "0.09", "xy_contour_compensation": "-0.05"},
             )
 
 
